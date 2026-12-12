@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/klppl/torget/internal/canon"
 	"github.com/klppl/torget/internal/model"
 )
 
@@ -49,14 +50,24 @@ type atomEntry struct {
 }
 
 // writeFeed writes stories as an Atom 1.0 document. Links to the site itself
-// are relative because the server does not know its public URL.
-func (s *Server) writeFeed(w io.Writer, stories []model.Story, hidden []string, now time.Time) error {
+// are absolute when Options.BaseURL is set, relative otherwise.
+func (s *Server) writeFeed(w io.Writer, stories []model.Story, rq request, now time.Time) error {
 	self := "/feed.xml"
 	id := "tag:salla,2026:feed"
-	if len(hidden) > 0 {
-		q := url.Values{hideParam: {strings.Join(hidden, ",")}}.Encode()
-		self += "?" + q
-		id += "?" + q
+	q := url.Values{}
+	if len(rq.hidden) > 0 {
+		q.Set(hideParam, strings.Join(rq.hidden, ","))
+	}
+	if t := s.windowQuery(viewFeed, rq.win); t != "" {
+		q.Set("t", t)
+	}
+	if len(q) > 0 {
+		self += "?" + q.Encode()
+		id += "?" + q.Encode()
+	}
+	if s.base != "" {
+		self = s.base + self
+		id = self
 	}
 	f := atomFeed{
 		Title:  s.opts.Title,
@@ -64,7 +75,7 @@ func (s *Server) writeFeed(w io.Writer, stories []model.Story, hidden []string, 
 		Author: atomAuthor{Name: s.opts.Title},
 		Links: []atomLink{
 			{Href: self, Rel: "self", Type: "application/atom+xml"},
-			{Href: "/", Rel: "alternate", Type: "text/html"},
+			{Href: s.base + "/", Rel: "alternate", Type: "text/html"},
 		},
 	}
 	var latest time.Time
@@ -89,6 +100,9 @@ func (s *Server) writeFeed(w io.Writer, stories []model.Story, hidden []string, 
 		if link != "" {
 			e.Links = []atomLink{{Href: link, Rel: "alternate"}}
 		}
+		if s.base != "" && st.ID > 0 {
+			e.Links = append(e.Links, atomLink{Href: fmt.Sprintf("%s/s/%d", s.base, st.ID), Rel: "related", Type: "text/html"})
+		}
 		f.Entries = append(f.Entries, e)
 	}
 	if latest.IsZero() {
@@ -107,7 +121,7 @@ func (s *Server) writeFeed(w io.Writer, stories []model.Story, hidden []string, 
 func (s *Server) feedContent(st model.Story) string {
 	var b strings.Builder
 	if st.Domain != "" && !st.SelfPost {
-		fmt.Fprintf(&b, "<p>%s</p>", html.EscapeString(st.Domain))
+		fmt.Fprintf(&b, "<p>%s</p>", html.EscapeString(canon.DisplayDomain(st.Domain)))
 	}
 	b.WriteString("<ul>")
 	for _, sg := range s.orderSightings(st.Sightings) {

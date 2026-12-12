@@ -43,7 +43,7 @@ func (s *Server) setHideCookie(w http.ResponseWriter, r *http.Request, hidden []
 		MaxAge:   365 * 24 * 60 * 60,
 		Expires:  s.now().Add(365 * 24 * time.Hour),
 		HttpOnly: true,
-		Secure:   r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https",
+		Secure:   secure(r),
 		SameSite: http.SameSiteLaxMode,
 	}
 	if len(hidden) == 0 {

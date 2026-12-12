@@ -63,6 +63,7 @@ var prefDefs = []prefDef{
 	{Key: "show", Label: "Show", Default: "all", Options: []prefOption{
 		{"all", "All", ""},
 		{"multi", "Cross-posted", "only stories seen on 2+ sources"},
+		{"links", "Links only", "hide self-posts and discussion-only items"},
 	}},
 }
 
@@ -164,13 +165,19 @@ func (p prefs) menu(back string) []prefGroup {
 	return out
 }
 
-// safeBack keeps redirects on this site and on a known page.
-func safeBack(r string) string {
-	switch r {
-	case "/", "/new":
-		return r
+// localPath parses a redirect target and keeps it on this site: a path
+// starting with a single "/", with its query. Anything else becomes "/".
+func localPath(r string) *url.URL {
+	root := &url.URL{Path: "/"}
+	if !strings.HasPrefix(r, "/") || strings.HasPrefix(r, "//") || strings.Contains(r, "\\") {
+		return root
 	}
-	return "/"
+	u, err := url.Parse(r)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Opaque != "" ||
+		!strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") {
+		return root
+	}
+	return &url.URL{Path: u.Path, RawQuery: u.RawQuery}
 }
 
 // setDisplay handles /display?k=&v=&r= and /display?reset=1&r=.
@@ -189,7 +196,7 @@ func (s *Server) setDisplay(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   365 * 24 * 60 * 60,
 		Expires:  s.now().Add(365 * 24 * time.Hour),
 		HttpOnly: true,
-		Secure:   r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https",
+		Secure:   secure(r),
 		SameSite: http.SameSiteLaxMode,
 	}
 	if c.Value == "" {
@@ -198,5 +205,9 @@ func (s *Server) setDisplay(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, c)
 	w.Header().Set("Cache-Control", "no-store")
 	// Land with the menu still open so several settings can be tried in a row.
-	http.Redirect(w, r, safeBack(q.Get("r"))+"?menu=1", http.StatusSeeOther)
+	back := localPath(q.Get("r"))
+	bq := back.Query()
+	bq.Set("menu", "1")
+	back.RawQuery = bq.Encode()
+	http.Redirect(w, r, back.String(), http.StatusSeeOther)
 }

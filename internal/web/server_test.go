@@ -28,6 +28,11 @@ type fakeStore struct {
 	pingErr  error
 	lastQ    model.StoryQuery
 	calls    int
+
+	history     map[int64][]model.Point // returned by Story
+	lastSearch  model.SearchQuery
+	searchCalls int
+	storyCalls  int
 }
 
 func (f *fakeStore) Stories(_ context.Context, q model.StoryQuery) ([]model.Story, error) {
@@ -52,16 +57,42 @@ func (f *fakeStore) Stories(_ context.Context, q model.StoryQuery) ([]model.Stor
 }
 
 func (f *fakeStore) Story(_ context.Context, id int64) (model.Story, map[int64][]model.Point, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.storyCalls++
+	if f.err != nil {
+		return model.Story{}, nil, f.err
+	}
 	for _, st := range f.stories {
 		if st.ID == id {
-			return st, nil, nil
+			st.Sightings = slices.Clone(st.Sightings)
+			return st, f.history, nil
 		}
 	}
 	return model.Story{}, nil, model.ErrNotFound
 }
 
-func (f *fakeStore) Search(context.Context, model.SearchQuery) ([]model.Story, error) {
-	return nil, nil
+func (f *fakeStore) Search(_ context.Context, q model.SearchQuery) ([]model.Story, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.lastSearch, f.searchCalls = q, f.searchCalls+1
+	if f.err != nil {
+		return nil, f.err
+	}
+	var out []model.Story
+	for _, s := range f.stories {
+		if !strings.Contains(strings.ToLower(s.Title), strings.ToLower(q.Text)) {
+			continue
+		}
+		if len(q.Sources) > 0 && !slices.ContainsFunc(s.Sightings, func(sg model.Sighting) bool {
+			return slices.Contains(q.Sources, sg.Source)
+		}) {
+			continue
+		}
+		s.Sightings = slices.Clone(s.Sightings)
+		out = append(out, s)
+	}
+	return out, nil
 }
 
 func (f *fakeStore) Statuses(context.Context) ([]model.SourceStatus, error) { return f.statuses, nil }

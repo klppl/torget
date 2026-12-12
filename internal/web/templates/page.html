@@ -3,24 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Title}}{{if eq .View "new"}} · New{{end}}</title>
+<title>{{.Title}}{{with .Heading}} · {{.}}{{end}}</title>
 <link rel="stylesheet" href="{{.CSS}}">
 <link rel="icon" href="{{.Favicon}}" type="image/svg+xml">
 <link rel="alternate" type="application/atom+xml" title="{{.Title}}" href="{{.FeedURL}}">
+{{- with .Canonical}}
+<link rel="canonical" href="{{.}}">
+{{- end}}
 </head>
 <body>
 <header>
 <h1><a href="/">{{.Title}}</a></h1>
 <nav>
 <a href="/"{{if eq .View "hot"}} aria-current="page"{{end}}>Hot</a>
+<a href="/rising"{{if eq .View "rising"}} aria-current="page"{{end}}>Rising</a>
 <a href="/new"{{if eq .View "new"}} aria-current="page"{{end}}>New</a>
+<a href="/top"{{if eq .View "top"}} aria-current="page"{{end}}>Top</a>
 <a href="{{.FeedURL}}">Feed</a>
 </nav>
+{{- if .Windows}}
+<span class="win" title="Time window">
+{{- range .Windows}}<a href="{{.URL}}"{{if .Active}} aria-current="true"{{end}}>{{.Label}}</a>{{end -}}
+</span>
+{{- end}}
 <div class="tools">
+<form class="search" method="get" action="/search" role="search"><input type="search" name="q" value="{{.Query}}" placeholder="Search" aria-label="Search stories" maxlength="200"></form>
 {{- if .Sources}}
 <details class="pop">
 <summary>Sources</summary>
 <form method="get" action="{{.Action}}" class="panel">
+{{- range .Keep}}
+<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+{{- end}}
 <input type="hidden" name="hide" value="">
 <span>Hide:</span>
 {{- range .Sources}}
@@ -38,29 +52,85 @@
 {{- range .Options}}<a href="{{.URL}}"{{if .Active}} aria-current="true"{{end}}{{if .Hint}} title="{{.Hint}}"{{end}}>{{.Label}}</a>{{end -}}
 </span></div>
 {{- end}}
-<div class="grp foot"><a href="{{.Reset}}">Reset to defaults</a>{{if .MenuOpen}} · <a href="{{.Action}}">Close</a>{{end}}</div>
+<div class="grp foot"><a href="{{.Reset}}">Reset to defaults</a>{{if .MenuOpen}} · <a href="{{.Back}}">Close</a>{{end}}</div>
 </div>
 </details>
 </div>
 </header>
+{{- if .NewCount}}
+<p class="visit"><span class="dot"></span>{{.NewCount}} new since <time datetime="{{.MarkISO}}">{{.MarkLabel}}</time> · <a href="{{.ResetVisit}}">Mark all read</a></p>
+{{- end}}
 <main>
-{{- if .AllHidden}}
+{{- if eq .View "story"}}
+{{- template "story" .Story}}
+{{- else if eq .View "notfound"}}
+<p class="empty">No such story. It may have been pruned.<br><a href="/">Back to the front page</a></p>
+{{- else if .AllHidden}}
 <p class="empty">All sources are hidden. Untick some under Sources.</p>
-{{- else if not .Stories}}
-<p class="empty">{{if .MultiOnly}}No story is on two sources right now. Set Display → Show → All.{{else}}Nothing fetched yet.{{end}}</p>
+{{- else if and (eq .View "search") (not .Query)}}
+<p class="empty">Search story titles and domains. Type a word or two above and press Enter.</p>
+{{- else}}
+{{- if eq .View "search"}}
+<p class="count">{{len .Stories}} result{{if ne (len .Stories) 1}}s{{end}} for “{{.Query}}”</p>
+{{- end}}
+{{- if not .Stories}}
+<p class="empty">
+{{- if eq .View "search"}}Nothing matches. Try fewer or different words{{if ne .Show "all"}}, or set Display → Show → All{{end}}.
+{{- else if eq .Show "multi"}}No story is on two sources right now. Set Display → Show → All.
+{{- else if eq .Show "links"}}No link stories right now. Set Display → Show → All.
+{{- else}}Nothing fetched yet.{{end -}}
+</p>
 {{- else}}
 <ol>
 {{- range .Stories}}
-<li{{if ge .NSources 2}} class="multi"{{end}}><span class="h"><a class="t" href="{{.URL}}" rel="noopener">{{.Title}}</a>
+<li{{with .Class}} class="{{.}}"{{end}}><div class="c"><span class="h"><a class="t" href="{{.URL}}" rel="noopener">{{.Title}}</a>
+{{- if .New}} <span class="nw" title="New since your last visit"></span>{{end}}
 {{- if .Domain}} <span class="d">{{.Domain}}</span>{{end}}</span>
 <span class="m">
-{{- if .Age}}<time datetime="{{.Datetime}}" title="{{.Full}}">{{.Age}}</time>{{end}}
+{{- if .Age}}<a class="age" href="/s/{{.ID}}" title="Details"><time datetime="{{.Datetime}}" title="{{.Full}}">{{.Age}}</time></a>{{else}}<a class="age" href="/s/{{.ID}}" title="Details">info</a>{{end}}
 {{- if ge .NSources 2}} <span class="n" title="Seen on {{.NSources}} sources">×{{.NSources}}</span>{{end}}
 {{- range .Badges}} <a class="b {{.Class}}{{if .Off}} off{{end}}" href="{{.URL}}" rel="noopener" title="{{.Label}}">{{.Short}}{{if .Stats}} <span>{{.Stats}}</span>{{end}}</a>{{end -}}
-</span></li>
+</span></div></li>
 {{- end}}
 </ol>
+{{- end}}
 {{- end}}
 </main>
 </body>
 </html>
+{{- define "story"}}
+<article class="story">
+<p class="back"><a href="/">← Back</a></p>
+<h2><a class="t" href="{{.URL}}" rel="noopener">{{.Title}}</a></h2>
+<p class="meta">
+{{- if .Domain}}<span class="d">{{.Domain}}</span> · {{end}}
+{{- if .SelfPost}}self-post · {{end}}
+{{- if .Posted.Age}}posted <time datetime="{{.Posted.ISO}}" title="{{.Posted.Full}}">{{.Posted.Age}} ago</time>{{end}}
+{{- if .FirstSeen.Age}} · first seen <time datetime="{{.FirstSeen.ISO}}" title="{{.FirstSeen.Full}}">{{.FirstSeen.Full}}</time>{{end}}
+</p>
+<p class="key" title="Story key (used to merge sightings)">{{.Key}}</p>
+{{- range .Sightings}}
+<section class="sg {{.Class}}">
+<h3><a href="{{.URL}}" rel="noopener">{{.Label}}</a> <span class="fp{{if not .On}} off{{end}}">{{if .On}}on front page{{else}}off front page{{end}}</span></h3>
+<dl>
+{{- if .Points}}<div><dt>Points</dt><dd>{{.Points}}</dd></div>{{end}}
+{{- if .Comments}}<div><dt>Comments</dt><dd>{{.Comments}}</dd></div>{{end}}
+{{- if .Rank}}<div><dt>Rank</dt><dd>{{.Rank}}</dd></div>{{end}}
+{{- if .Gain}}<div><dt>Gain</dt><dd>{{.Gain}}</dd></div>{{end}}
+{{- if .FirstSeen.Age}}<div><dt>First seen</dt><dd><time datetime="{{.FirstSeen.ISO}}" title="{{.FirstSeen.Full}}">{{.FirstSeen.Age}} ago</time></dd></div>{{end}}
+{{- if .LastSeen.Age}}<div><dt>Last seen</dt><dd><time datetime="{{.LastSeen.ISO}}" title="{{.LastSeen.Full}}">{{.LastSeen.Age}} ago</time></dd></div>{{end}}
+</dl>
+{{- if or .ScoreSpark .RankSpark}}
+<div class="sparks">
+{{- with .ScoreSpark}}
+<figure><svg class="spark" viewBox="0 0 120 24" width="120" height="24" aria-hidden="true"><polyline points="{{.}}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><figcaption>points</figcaption></figure>
+{{- end}}
+{{- with .RankSpark}}
+<figure><svg class="spark rank" viewBox="0 0 120 24" width="120" height="24" aria-hidden="true"><polyline points="{{.}}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><figcaption>rank (up is better)</figcaption></figure>
+{{- end}}
+</div>
+{{- end}}
+</section>
+{{- end}}
+</article>
+{{- end}}
