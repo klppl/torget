@@ -51,6 +51,19 @@ func (f *fakeStore) Stories(_ context.Context, q model.StoryQuery) ([]model.Stor
 	return out, nil
 }
 
+func (f *fakeStore) Story(_ context.Context, id int64) (model.Story, map[int64][]model.Point, error) {
+	for _, st := range f.stories {
+		if st.ID == id {
+			return st, nil, nil
+		}
+	}
+	return model.Story{}, nil, model.ErrNotFound
+}
+
+func (f *fakeStore) Search(context.Context, model.SearchQuery) ([]model.Story, error) {
+	return nil, nil
+}
+
 func (f *fakeStore) Statuses(context.Context) ([]model.SourceStatus, error) { return f.statuses, nil }
 func (f *fakeStore) Ping(context.Context) error                             { return f.pingErr }
 

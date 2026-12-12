@@ -34,8 +34,9 @@ type Source struct {
 	Interval time.Duration `toml:"interval"`
 	Enabled  *bool         `toml:"enabled"` // nil = true
 	Limit    int           `toml:"limit"`
-	Label    string        `toml:"label"` // display name; default from the source name
-	Short    string        `toml:"short"` // badge text; default from the source name
+	Label    string        `toml:"label"`  // display name; default from the source name
+	Short    string        `toml:"short"`  // badge text; default from the source name
+	Weight   float64       `toml:"weight"` // rank weight, default 1 (0.5 = half as important)
 }
 
 // knownLabels gives display names for the default source names.

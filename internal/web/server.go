@@ -43,9 +43,10 @@ const (
 
 // SourceInfo describes one configured source for display.
 type SourceInfo struct {
-	Name  string // config name, e.g. "hn"
-	Label string // human name, e.g. "Hacker News"
-	Short string // badge text, e.g. "HN"
+	Name   string  // config name, e.g. "hn"
+	Label  string  // human name, e.g. "Hacker News"
+	Short  string  // badge text, e.g. "HN"
+	Weight float64 // rank weight; 0 = 1
 }
 
 // Options configures a Server. Zero values get sensible defaults.
@@ -55,6 +56,7 @@ type Options struct {
 	Now     func() time.Time
 	Window  time.Duration // how far back the hot and new views look; default 48h
 	Title   string        // default "Torget"
+	BaseURL string        // public absolute URL, e.g. "https://torget.example"; used for absolute links in the Atom feed
 }
 
 // Server renders the UI. Create it with New.
@@ -69,6 +71,7 @@ type Server struct {
 	static  map[string]staticFile
 	ver     string // content hash of the static files, part of their URL
 	cache   *pageCache
+	weights rank.Weights // per-source rank weights from SourceInfo.Weight
 	mux     *http.ServeMux
 }
 
@@ -116,6 +119,12 @@ func New(store Store, opts Options) (*Server, error) {
 			si.Short = si.Label
 		}
 		s.byName[si.Name] = si
+		if si.Weight > 0 {
+			if s.weights == nil {
+				s.weights = rank.Weights{}
+			}
+			s.weights[si.Name] = si.Weight
+		}
 		s.sources = append(s.sources, si)
 	}
 
@@ -249,7 +258,7 @@ func (s *Server) render(r *http.Request, view string, hidden []string, p prefs, 
 	ctype := "text/html; charset=utf-8"
 	switch view {
 	case viewFeed:
-		rank.Sort(stories, now)
+		rank.Sort(stories, now, s.weights)
 		stories = stories[:min(len(stories), feedLimit)]
 		ctype = "application/atom+xml; charset=utf-8"
 		if err := s.writeFeed(&buf, stories, hidden, now); err != nil {
@@ -265,7 +274,7 @@ func (s *Server) render(r *http.Request, view string, hidden []string, p prefs, 
 			})
 			stories = stories[:min(len(stories), newLimit)]
 		} else {
-			rank.Sort(stories, now)
+			rank.Sort(stories, now, s.weights)
 			stories = stories[:min(len(stories), hotLimit)]
 		}
 		if err := s.tmpl.ExecuteTemplate(&buf, "page.html", s.pageData(view, stories, hidden, allHidden, now, p, menuOpen)); err != nil {

@@ -47,15 +47,15 @@ const (
 // none at all (Feber, Digg). Each site's own ranking already folds its
 // engagement into the position, so the position is the one signal that means
 // the same thing everywhere.
-func Score(s model.Story, now time.Time) float64 {
+func Score(s model.Story, now time.Time, w Weights) float64 {
 	var sum float64
 	sources := make(map[string]struct{}, len(s.Sightings))
 	for _, sg := range s.Sightings {
-		w := 1.0
+		wt := 1.0
 		if !sg.OnFrontPage {
-			w = OffFrontPageWeight
+			wt = OffFrontPageWeight
 		}
-		sum += w * position(sg.Rank, sg.ListSize)
+		sum += wt * w.Of(sg.Source) * position(sg.Rank, sg.ListSize)
 		sources[sg.Source] = struct{}{}
 	}
 	if sum == 0 {
@@ -98,14 +98,14 @@ func storyTime(s model.Story) time.Time {
 
 // Sort orders stories by Score, highest first. It is stable, and ties go to
 // the newer story.
-func Sort(stories []model.Story, now time.Time) {
+func Sort(stories []model.Story, now time.Time, w Weights) {
 	type scored struct {
 		s     model.Story
 		score float64
 	}
 	tmp := make([]scored, len(stories))
 	for i, s := range stories {
-		tmp[i] = scored{s, Score(s, now)}
+		tmp[i] = scored{s, Score(s, now, w)}
 	}
 	slices.SortStableFunc(tmp, func(a, b scored) int {
 		switch {

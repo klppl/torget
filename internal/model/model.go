@@ -2,7 +2,10 @@
 // and the web layer. It has no dependencies on other internal packages.
 package model
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // Unknown marks a Score or Comments value the source does not provide
 // (Feber, Digg sitemap).
@@ -23,8 +26,15 @@ type Item struct {
 	TitleOnly     bool      // item has no article URL we can trust for dedup (Digg); fuzzy matching may join it across domains
 }
 
+// ErrNotFound is returned by lookups (e.g. a story id) that match nothing.
+var ErrNotFound = errors.New("not found")
+
+// GainWindow is how far back Sighting.Gain looks.
+const GainWindow = 2 * time.Hour
+
 // Sighting is one appearance of a story on one source.
 type Sighting struct {
+	ID            int64 // database id; keys Story history
 	Source        string
 	ExternalID    string
 	DiscussionURL string
@@ -36,6 +46,25 @@ type Sighting struct {
 	PostedAt      time.Time
 	FirstSeen     time.Time
 	LastSeen      time.Time
+	// Gain is points gained per hour over roughly the last GainWindow
+	// (or since first seen, if younger), from the score history. 0 when the
+	// source has no scores or there is not enough history yet.
+	Gain float64
+}
+
+// Point is one recorded state of a sighting, for history charts.
+type Point struct {
+	At       time.Time
+	Score    int
+	Comments int
+	Rank     int
+}
+
+// SearchQuery is a full-text search over story titles and domains.
+type SearchQuery struct {
+	Text    string   // user input; the store sanitizes it for FTS
+	Sources []string // as in StoryQuery
+	Limit   int      // 0 = store default (100)
 }
 
 // Story is a deduplicated entry: one canonical URL (or discussion URL for
