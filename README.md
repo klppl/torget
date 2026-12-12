@@ -56,8 +56,16 @@ tests).
 | `/feed.xml` | Atom feed of the hot list (top 50) |
 | `/healthz` | JSON health: database and per-source last success / failures; 503 if the DB is down |
 
-Hide sources with the checkboxes at the top, or `?hide=feber,digg`. The choice
-is stored in a cookie; `?hide=` clears it. No accounts.
+Hide sources under **Sources**, or with `?hide=feber,digg`. The choice is
+stored in a cookie; `?hide=` clears it. No accounts.
+
+**Display** changes the look with one click per setting (stored in a cookie,
+no JavaScript): density (dense / compact / comfortable), 1–5 columns
+(newspaper flow, fewer on narrow screens), layout (rows / cards / newspaper),
+theme (auto / light / dark / sepia / terminal), font (sans / serif / mono),
+badges (full / labels / dots), story numbers, and "cross-posted only". New
+options are one entry in `prefDefs` (`internal/web/prefs.go`) plus a
+`.<key>-<value>` rule in `style.css`.
 
 ## Configuration
 

@@ -19,6 +19,11 @@ type pageData struct {
 	Sources   []sourceToggle
 	Stories   []storyRow
 	AllHidden bool
+	Classes   string      // display prefs as classes for <html>
+	Menu      []prefGroup // display menu
+	MenuOpen  bool
+	Reset     string // URL that restores default display
+	MultiOnly bool   // "show: cross-posted" is on
 }
 
 type sourceToggle struct {
@@ -46,7 +51,7 @@ type badge struct {
 	Off   bool // no longer on that source's front page
 }
 
-func (s *Server) pageData(view string, stories []model.Story, hidden []string, allHidden bool, now time.Time) pageData {
+func (s *Server) pageData(view string, stories []model.Story, hidden []string, allHidden bool, now time.Time, p prefs, menuOpen bool) pageData {
 	d := pageData{
 		Title:     s.opts.Title,
 		View:      view,
@@ -59,6 +64,11 @@ func (s *Server) pageData(view string, stories []model.Story, hidden []string, a
 	if view == viewNew {
 		d.Action = "/new"
 	}
+	d.Classes = p.classes()
+	d.Menu = p.menu(d.Action)
+	d.MenuOpen = menuOpen
+	d.Reset = prefsPath + "?" + url.Values{"reset": {"1"}, "r": {d.Action}}.Encode()
+	d.MultiOnly = p["show"] == "multi"
 	if len(hidden) > 0 {
 		d.FeedURL += "?" + url.Values{hideParam: {strings.Join(hidden, ",")}}.Encode()
 	}

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="{{.Classes}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16,10 +16,11 @@
 <a href="/new"{{if eq .View "new"}} aria-current="page"{{end}}>New</a>
 <a href="{{.FeedURL}}">Feed</a>
 </nav>
+<div class="tools">
 {{- if .Sources}}
-<details class="filter">
+<details class="pop">
 <summary>Sources</summary>
-<form method="get" action="{{.Action}}">
+<form method="get" action="{{.Action}}" class="panel">
 <input type="hidden" name="hide" value="">
 <span>Hide:</span>
 {{- range .Sources}}
@@ -29,17 +30,29 @@
 </form>
 </details>
 {{- end}}
+<details class="pop" id="display"{{if .MenuOpen}} open{{end}}>
+<summary>Display</summary>
+<div class="panel display">
+{{- range .Menu}}
+<div class="grp"><span class="gl">{{.Label}}</span><span class="seg">
+{{- range .Options}}<a href="{{.URL}}"{{if .Active}} aria-current="true"{{end}}{{if .Hint}} title="{{.Hint}}"{{end}}>{{.Label}}</a>{{end -}}
+</span></div>
+{{- end}}
+<div class="grp foot"><a href="{{.Reset}}">Reset to defaults</a>{{if .MenuOpen}} · <a href="{{.Action}}">Close</a>{{end}}</div>
+</div>
+</details>
+</div>
 </header>
 <main>
 {{- if .AllHidden}}
-<p class="empty">All sources are hidden. Untick some above.</p>
+<p class="empty">All sources are hidden. Untick some under Sources.</p>
 {{- else if not .Stories}}
-<p class="empty">Nothing fetched yet.</p>
+<p class="empty">{{if .MultiOnly}}No story is on two sources right now. Set Display → Show → All.{{else}}Nothing fetched yet.{{end}}</p>
 {{- else}}
 <ol>
 {{- range .Stories}}
-<li{{if ge .NSources 2}} class="multi"{{end}}><a class="t" href="{{.URL}}" rel="noopener">{{.Title}}</a>
-{{- if .Domain}} <span class="d">{{.Domain}}</span>{{end}}
+<li{{if ge .NSources 2}} class="multi"{{end}}><span class="h"><a class="t" href="{{.URL}}" rel="noopener">{{.Title}}</a>
+{{- if .Domain}} <span class="d">{{.Domain}}</span>{{end}}</span>
 <span class="m">
 {{- if .Age}}<time datetime="{{.Datetime}}" title="{{.Full}}">{{.Age}}</time>{{end}}
 {{- if ge .NSources 2}} <span class="n" title="Seen on {{.NSources}} sources">×{{.NSources}}</span>{{end}}

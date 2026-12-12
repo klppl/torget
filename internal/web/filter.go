@@ -9,12 +9,12 @@ import (
 
 const (
 	hideParam  = "hide"
-	hideCookie = "salla_hide"
+	hideCookie = "torget_hide"
 )
 
 // hiddenSet returns the sorted, de-duplicated names of known sources the
 // visitor has hidden. The ?hide= query parameter wins (fromQuery is true);
-// otherwise the salla_hide cookie applies. Unknown names are dropped.
+// otherwise the torget_hide cookie applies. Unknown names are dropped.
 func (s *Server) hiddenSet(r *http.Request) (hidden []string, fromQuery bool) {
 	var raw []string
 	if vals, ok := r.URL.Query()[hideParam]; ok {

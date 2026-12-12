@@ -133,6 +133,7 @@ func New(store Store, opts Options) (*Server, error) {
 	mux.HandleFunc("GET /new", s.page(viewNew))
 	mux.HandleFunc("GET /feed.xml", s.page(viewFeed))
 	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.HandleFunc("GET "+prefsPath, s.setDisplay)
 	mux.HandleFunc("GET /static/{ver}/{file}", s.serveStatic)
 	s.mux = mux
 	return s, nil
@@ -198,13 +199,18 @@ func (s *Server) page(view string) http.HandlerFunc {
 		if fromQuery && view != viewFeed {
 			s.setHideCookie(w, r, hidden)
 		}
+		p := readPrefs(r)
+		menuOpen := view != viewFeed && r.URL.Query().Get("menu") == "1"
 		key := view + "|" + strings.Join(hidden, ",")
+		if view != viewFeed {
+			key += "|" + p.encode() + "|" + fmt.Sprint(menuOpen)
+		}
 
 		gen := s.cache.generation()
 		e, ok := s.cache.get(key, s.now())
 		if !ok {
 			var err error
-			e, err = s.render(r, view, hidden)
+			e, err = s.render(r, view, hidden, p, menuOpen)
 			if err != nil {
 				s.log.Error("web: render", "view", view, "err", err)
 				http.Error(w, "Could not load stories. Try again shortly.", http.StatusInternalServerError)
@@ -232,7 +238,7 @@ func (s *Server) page(view string) http.HandlerFunc {
 }
 
 // render builds the bytes for one view.
-func (s *Server) render(r *http.Request, view string, hidden []string) (*cacheEntry, error) {
+func (s *Server) render(r *http.Request, view string, hidden []string, p prefs, menuOpen bool) (*cacheEntry, error) {
 	now := s.now()
 	stories, allHidden, err := s.candidates(r, now, hidden)
 	if err != nil {
@@ -250,6 +256,9 @@ func (s *Server) render(r *http.Request, view string, hidden []string) (*cacheEn
 			return nil, err
 		}
 	default:
+		if p["show"] == "multi" {
+			stories = slices.DeleteFunc(stories, func(st model.Story) bool { return distinctSources(st) < 2 })
+		}
 		if view == viewNew {
 			slices.SortStableFunc(stories, func(a, b model.Story) int {
 				return storyTime(b).Compare(storyTime(a))
@@ -259,7 +268,7 @@ func (s *Server) render(r *http.Request, view string, hidden []string) (*cacheEn
 			rank.Sort(stories, now)
 			stories = stories[:min(len(stories), hotLimit)]
 		}
-		if err := s.tmpl.ExecuteTemplate(&buf, "page.html", s.pageData(view, stories, hidden, allHidden, now)); err != nil {
+		if err := s.tmpl.ExecuteTemplate(&buf, "page.html", s.pageData(view, stories, hidden, allHidden, now, p, menuOpen)); err != nil {
 			return nil, err
 		}
 	}
@@ -323,4 +332,13 @@ func etagMatch(header, etag string) bool {
 		}
 	}
 	return false
+}
+
+// distinctSources counts the different sources a story was seen on.
+func distinctSources(st model.Story) int {
+	seen := make(map[string]bool, len(st.Sightings))
+	for _, sg := range st.Sightings {
+		seen[sg.Source] = true
+	}
+	return len(seen)
 }

@@ -147,7 +147,7 @@ func TestHotPage(t *testing.T) {
 	}
 	body := rec.Body.String()
 	mustContain(t, body,
-		`<html lang="en">`,
+		`<html lang="en" class="density-compact cols-1 layout-rows theme-auto font-sans badges-full numbers-off show-all">`,
 		`<a class="t" href="https://example.com/rust" rel="noopener">Rust 2.0 released</a>`,
 		`<span class="d">example.com</span>`,
 		`href="https://news.ycombinator.com/item?id=1"`,
@@ -162,7 +162,7 @@ func TestHotPage(t *testing.T) {
 	// Unknown numbers are omitted: Feber shows only its label.
 	mustContain(t, body, `title="Feber #5">F</a>`)
 	// Self-post: title links to the discussion, no domain.
-	mustContain(t, body, `<a class="t" href="https://tildes.net/~tech/abc" rel="noopener">Ask Tildes: favourite editor?</a>
+	mustContain(t, body, `<a class="t" href="https://tildes.net/~tech/abc" rel="noopener">Ask Tildes: favourite editor?</a></span>
 <span class="m">`)
 	// Hot order: the two-source story first.
 	if strings.Index(body, "Rust 2.0") > strings.Index(body, "Svensk nyhet") {
