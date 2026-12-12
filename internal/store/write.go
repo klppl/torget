@@ -80,13 +80,20 @@ func (db *DB) SaveFetch(ctx context.Context, src string, items []model.Item, st 
 			if err != nil {
 				return err
 			}
-			_, err = tx.ExecContext(ctx, `INSERT INTO sightings
+			var res sql.Result
+			res, err = tx.ExecContext(ctx, `INSERT INTO sightings
 				(story_id, source, external_id, discussion_url, score, comments, rank, list_size, posted_at, first_seen, last_seen)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				storyID, src, it.ExternalID, it.DiscussionURL, it.Score, it.Comments, it.Rank, listSize,
 				toUnix(it.PostedAt), now, now)
+			if err == nil {
+				sightingID, err = res.LastInsertId()
+			}
 		}
 		if err != nil {
+			return err
+		}
+		if err := recordPoint(ctx, tx, sightingID, now, it); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE stories SET
@@ -107,6 +114,21 @@ func (db *DB) SaveFetch(ctx context.Context, src string, items []model.Item, st 
 		return err
 	}
 	return tx.Commit()
+}
+
+// recordPoint adds a history point for a sighting unless its score, comments
+// and rank equal those of its latest point. Two fetches in the same second
+// keep the later values.
+func recordPoint(ctx context.Context, tx *sql.Tx, sightingID, now int64, it model.Item) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO sighting_history (sighting_id, at, score, comments, rank)
+		SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (
+			SELECT 1 FROM (SELECT score, comments, rank FROM sighting_history
+				WHERE sighting_id = ?1 ORDER BY at DESC LIMIT 1) p
+			WHERE p.score = ?3 AND p.comments = ?4 AND p.rank = ?5)
+		ON CONFLICT (sighting_id, at) DO UPDATE SET
+			score = excluded.score, comments = excluded.comments, rank = excluded.rank`,
+		sightingID, now, it.Score, it.Comments, it.Rank)
+	return err
 }
 
 // resolveStory finds or creates the story a new sighting belongs to.
@@ -298,7 +320,10 @@ func (db *DB) SaveError(ctx context.Context, src string, ferr error, at time.Tim
 }
 
 // Prune deletes sightings last seen before `before`, then stories left
-// without sightings. It returns the number of stories deleted.
+// without sightings, then history points older than `before` (points of
+// deleted sightings go by cascade). A surviving sighting keeps its latest
+// point even if older, as the baseline for change detection and Gain.
+// It returns the number of stories deleted.
 func (db *DB) Prune(ctx context.Context, before time.Time) (int, error) {
 	tx, err := db.w.BeginTx(ctx, nil)
 	if err != nil {
@@ -315,6 +340,11 @@ func (db *DB) Prune(ctx context.Context, before time.Time) (int, error) {
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sighting_history WHERE at < ?1
+		AND at < (SELECT MAX(h.at) FROM sighting_history h WHERE h.sighting_id = sighting_history.sighting_id)`,
+		before.Unix()); err != nil {
 		return 0, err
 	}
 	if err := tx.Commit(); err != nil {
