@@ -1,0 +1,133 @@
+// Package config loads the TOML config file. Every field has a default, so
+// Sålla runs with no config file at all.
+package config
+
+import (
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/klppl/torget/internal/source"
+)
+
+// Config is the whole config file.
+type Config struct {
+	Listen         string        `toml:"listen"`           // HTTP listen address
+	DB             string        `toml:"db"`               // SQLite file path
+	UserAgent      string        `toml:"user_agent"`       // sent on every fetch; include a contact URL
+	RetentionDays  int           `toml:"retention_days"`   // prune items older than this
+	PruneInterval  time.Duration `toml:"prune_interval"`   // how often the prune job runs
+	DefaultPoll    time.Duration `toml:"default_interval"` // poll interval for sources that set none
+	FetchTimeout   time.Duration `toml:"fetch_timeout"`    // per-request timeout
+	MaxConcurrency int           `toml:"max_concurrency"`  // simultaneous fetches
+	Fuzzy          bool          `toml:"fuzzy"`            // enable fuzzy title grouping (phase 2)
+	Sources        []Source      `toml:"source"`
+}
+
+// Source is one [[source]] table.
+type Source struct {
+	Name     string        `toml:"name"`
+	Kind     string        `toml:"kind"`
+	URL      string        `toml:"url"`
+	Interval time.Duration `toml:"interval"`
+	Enabled  *bool         `toml:"enabled"` // nil = true
+	Limit    int           `toml:"limit"`
+}
+
+// DefaultSources is used when the config file lists no [[source]] tables.
+func DefaultSources() []Source {
+	off := false
+	return []Source{
+		{Name: "hn", Kind: "hn"},
+		{Name: "lobsters", Kind: "lobsters", URL: "https://lobste.rs"},
+		{Name: "tildenews", Kind: "lobsters", URL: "https://tilde.news"},
+		{Name: "tildes", Kind: "tildes"},
+		{Name: "lesswrong", Kind: "lesswrong"},
+		{Name: "feber", Kind: "feber"},
+		{Name: "digg", Kind: "digg", Enabled: &off}, // title-only; useful once fuzzy = true
+	}
+}
+
+// Default returns the built-in configuration.
+func Default() Config {
+	return Config{
+		Listen:         ":8080",
+		DB:             "salla.db",
+		UserAgent:      "Salla/0.1 (+https://github.com/klppl/torget)",
+		RetentionDays:  14,
+		PruneInterval:  time.Hour,
+		DefaultPoll:    12 * time.Minute,
+		FetchTimeout:   20 * time.Second,
+		MaxConcurrency: 3,
+		Sources:        DefaultSources(),
+	}
+}
+
+// Load reads path on top of the defaults. An empty path, or a path that does
+// not exist when it is the default name, yields Default().
+func Load(path string, mustExist bool) (Config, error) {
+	cfg := Default()
+	if path == "" {
+		return cfg, cfg.Validate()
+	}
+	if _, err := os.Stat(path); os.IsNotExist(err) && !mustExist {
+		return cfg, cfg.Validate()
+	}
+	cfg.Sources = nil
+	md, err := toml.DecodeFile(path, &cfg)
+	if err != nil {
+		return cfg, fmt.Errorf("config %s: %w", path, err)
+	}
+	if und := md.Undecoded(); len(und) > 0 {
+		return cfg, fmt.Errorf("config %s: unknown keys %q", path, und)
+	}
+	if len(cfg.Sources) == 0 {
+		cfg.Sources = DefaultSources()
+	}
+	return cfg, cfg.Validate()
+}
+
+// Validate checks values and fills per-source defaults.
+func (c *Config) Validate() error {
+	if c.RetentionDays < 1 {
+		return fmt.Errorf("retention_days must be >= 1")
+	}
+	if c.MaxConcurrency < 1 {
+		c.MaxConcurrency = 1
+	}
+	seen := map[string]bool{}
+	for i := range c.Sources {
+		s := &c.Sources[i]
+		if s.Name == "" {
+			s.Name = s.Kind
+		}
+		if s.Kind == "" {
+			return fmt.Errorf("source %q: kind is required", s.Name)
+		}
+		if seen[s.Name] {
+			return fmt.Errorf("source %q: duplicate name", s.Name)
+		}
+		seen[s.Name] = true
+		if s.Interval == 0 {
+			s.Interval = c.DefaultPoll
+		}
+		if s.Interval < time.Minute {
+			return fmt.Errorf("source %q: interval %s is below 1m", s.Name, s.Interval)
+		}
+	}
+	return nil
+}
+
+// SourceConfigs converts to the adapter-facing configs.
+func (c *Config) SourceConfigs() []source.Config {
+	out := make([]source.Config, 0, len(c.Sources))
+	for _, s := range c.Sources {
+		out = append(out, source.Config{
+			Name: s.Name, Kind: s.Kind, URL: s.URL, Interval: s.Interval,
+			Enabled: s.Enabled == nil || *s.Enabled, Limit: s.Limit,
+		})
+	}
+	return out
+}
