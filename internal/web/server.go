@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,14 +33,32 @@ const (
 	defaultWindow = 48 * time.Hour
 	defaultTitle  = "Torget"
 
-	hotLimit  = 60
-	newLimit  = 100
-	feedLimit = 50
+	hotLimit    = 60
+	risingLimit = 60
+	topLimit    = 60
+	newLimit    = 100
+	feedLimit   = 50
 
-	viewHot  = "hot"
-	viewNew  = "new"
-	viewFeed = "feed"
+	viewHot      = "hot"
+	viewRising   = "rising"
+	viewNew      = "new"
+	viewTop      = "top"
+	viewFeed     = "feed"
+	viewSearch   = "search"
+	viewStory    = "story"
+	viewNotFound = "notfound"
+
+	csp = "default-src 'self'; style-src 'self'; img-src 'self' data:"
 )
+
+// viewPaths maps each list view to its route.
+var viewPaths = map[string]string{
+	viewHot:    "/",
+	viewRising: "/rising",
+	viewNew:    "/new",
+	viewTop:    "/top",
+	viewSearch: "/search",
+}
 
 // SourceInfo describes one configured source for display.
 type SourceInfo struct {
@@ -54,7 +73,7 @@ type Options struct {
 	Sources []SourceInfo
 	Logger  *slog.Logger
 	Now     func() time.Time
-	Window  time.Duration // how far back the hot and new views look; default 48h
+	Window  time.Duration // default time window of the hot, rising and new views and the feed; default 48h
 	Title   string        // default "Torget"
 	BaseURL string        // public absolute URL, e.g. "https://torget.example"; used for absolute links in the Atom feed
 }
@@ -72,6 +91,10 @@ type Server struct {
 	ver     string // content hash of the static files, part of their URL
 	cache   *pageCache
 	weights rank.Weights // per-source rank weights from SourceInfo.Weight
+	base    string       // Options.BaseURL without a trailing slash
+	// sorters order the candidates of each ranked view in place. Tests swap
+	// them to check that a view applies its ordering.
+	sorters map[string]func([]model.Story, time.Time)
 	mux     *http.ServeMux
 }
 
@@ -104,6 +127,7 @@ func New(store Store, opts Options) (*Server, error) {
 		now:    opts.Now,
 		byName: make(map[string]SourceInfo, len(opts.Sources)),
 		cache:  newPageCache(),
+		base:   strings.TrimRight(strings.TrimSpace(opts.BaseURL), "/"),
 	}
 	for _, si := range opts.Sources {
 		if si.Name == "" {
@@ -128,6 +152,15 @@ func New(store Store, opts Options) (*Server, error) {
 		s.sources = append(s.sources, si)
 	}
 
+	s.sorters = map[string]func([]model.Story, time.Time){
+		viewHot:    func(st []model.Story, now time.Time) { rank.Sort(st, now, s.weights) },
+		viewRising: func(st []model.Story, now time.Time) { rank.SortRising(st, now, s.weights) },
+		viewTop:    func(st []model.Story, _ time.Time) { rank.SortTop(st, s.weights) },
+		viewNew: func(st []model.Story, _ time.Time) {
+			slices.SortStableFunc(st, func(a, b model.Story) int { return storyTime(b).Compare(storyTime(a)) })
+		},
+	}
+
 	if err := s.loadStatic(); err != nil {
 		return nil, err
 	}
@@ -139,8 +172,13 @@ func New(store Store, opts Options) (*Server, error) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.page(viewHot))
+	mux.HandleFunc("GET /rising", s.page(viewRising))
 	mux.HandleFunc("GET /new", s.page(viewNew))
+	mux.HandleFunc("GET /top", s.page(viewTop))
+	mux.HandleFunc("GET /search", s.page(viewSearch))
 	mux.HandleFunc("GET /feed.xml", s.page(viewFeed))
+	mux.HandleFunc("GET /s/{id}", s.storyPage)
+	mux.HandleFunc("GET "+visitResetPath, s.resetVisit)
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET "+prefsPath, s.setDisplay)
 	mux.HandleFunc("GET /static/{ver}/{file}", s.serveStatic)
@@ -201,111 +239,168 @@ func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {
 	w.Write(f.body)
 }
 
-// page returns the handler for one cached view.
+// request is everything about one request that changes the rendered page.
+type request struct {
+	view   string
+	hidden []string
+	prefs  prefs
+	menu   bool
+	win    window
+	mark   time.Time // new-since-last-visit mark, minute precision; zero = none
+	query  string    // normalized search text
+	id     int64     // story page
+}
+
+// page returns the handler for one cached list view (or the feed).
 func (s *Server) page(view string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		hidden, fromQuery := s.hiddenSet(r)
 		if fromQuery && view != viewFeed {
 			s.setHideCookie(w, r, hidden)
 		}
-		p := readPrefs(r)
-		menuOpen := view != viewFeed && r.URL.Query().Get("menu") == "1"
+		rq := request{view: view, hidden: hidden}
 		key := view + "|" + strings.Join(hidden, ",")
-		if view != viewFeed {
-			key += "|" + p.encode() + "|" + fmt.Sprint(menuOpen)
+		if view == viewSearch {
+			rq.query = searchText(r.URL.Query().Get("q"))
+			key += "|q=" + strconv.Quote(rq.query)
+		} else {
+			rq.win = s.window(r, view)
+			key += "|t=" + rq.win.d.String()
 		}
-
-		gen := s.cache.generation()
-		e, ok := s.cache.get(key, s.now())
-		if !ok {
-			var err error
-			e, err = s.render(r, view, hidden, p, menuOpen)
-			if err != nil {
-				s.log.Error("web: render", "view", view, "err", err)
-				http.Error(w, "Could not load stories. Try again shortly.", http.StatusInternalServerError)
-				return
+		if view != viewFeed {
+			rq.prefs = readPrefs(r)
+			rq.menu = r.URL.Query().Get("menu") == "1"
+			rq.mark = s.visit(w, r)
+			key += "|" + rq.prefs.encode() + "|" + fmt.Sprint(rq.menu)
+			if !rq.mark.IsZero() {
+				key += "|m=" + strconv.FormatInt(rq.mark.Unix(), 10)
 			}
-			s.cache.put(key, e, gen, s.now())
 		}
-
-		h := w.Header()
-		h.Set("Content-Type", e.ctype)
-		h.Set("Cache-Control", "no-cache")
-		h.Set("ETag", e.etag)
-		h.Set("Vary", "Cookie")
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer")
-		if view != viewFeed {
-			h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; img-src 'self' data:")
-		}
-		if etagMatch(r.Header.Get("If-None-Match"), e.etag) {
-			w.WriteHeader(http.StatusNotModified)
-			return
-		}
-		w.Write(e.body)
+		s.serve(w, r, key, func() (*cacheEntry, error) { return s.render(r, rq) })
 	}
 }
 
-// render builds the bytes for one view.
-func (s *Server) render(r *http.Request, view string, hidden []string, p prefs, menuOpen bool) (*cacheEntry, error) {
+// serve answers from the page cache, rendering and storing on a miss.
+// A render error of model.ErrNotFound becomes the 404 page.
+func (s *Server) serve(w http.ResponseWriter, r *http.Request, key string, render func() (*cacheEntry, error)) {
+	gen := s.cache.generation()
+	e, ok := s.cache.get(key, s.now())
+	if !ok {
+		var err error
+		e, err = render()
+		if errors.Is(err, model.ErrNotFound) {
+			s.notFound(w, r)
+			return
+		}
+		if err != nil {
+			s.log.Error("web: render", "key", key, "err", err)
+			http.Error(w, "Could not load stories. Try again shortly.", http.StatusInternalServerError)
+			return
+		}
+		s.cache.put(key, e, gen, s.now())
+	}
+
+	h := w.Header()
+	h.Set("Content-Type", e.ctype)
+	h.Set("Cache-Control", "no-cache")
+	h.Set("ETag", e.etag)
+	h.Set("Vary", "Cookie")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	if strings.HasPrefix(e.ctype, "text/html") {
+		h.Set("Content-Security-Policy", csp)
+	}
+	if etagMatch(r.Header.Get("If-None-Match"), e.etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Write(e.body)
+}
+
+// render builds the bytes for one list view, search or the feed.
+func (s *Server) render(r *http.Request, rq request) (*cacheEntry, error) {
 	now := s.now()
-	stories, allHidden, err := s.candidates(r, now, hidden)
+	var (
+		stories   []model.Story
+		allHidden bool
+		err       error
+	)
+	if rq.view == viewSearch {
+		stories, allHidden, err = s.searchResults(r, rq)
+	} else {
+		stories, allHidden, err = s.candidates(r, now.Add(-rq.win.d), rq.hidden)
+	}
 	if err != nil {
 		return nil, err
 	}
 
-	var buf bytes.Buffer
-	ctype := "text/html; charset=utf-8"
-	switch view {
-	case viewFeed:
-		rank.Sort(stories, now, s.weights)
+	if rq.view == viewFeed {
+		s.sorters[viewHot](stories, now)
 		stories = stories[:min(len(stories), feedLimit)]
-		ctype = "application/atom+xml; charset=utf-8"
-		if err := s.writeFeed(&buf, stories, hidden, now); err != nil {
+		var buf bytes.Buffer
+		if err := s.writeFeed(&buf, stories, rq, now); err != nil {
 			return nil, err
 		}
-	default:
-		if p["show"] == "multi" {
-			stories = slices.DeleteFunc(stories, func(st model.Story) bool { return distinctSources(st) < 2 })
-		}
-		if view == viewNew {
-			slices.SortStableFunc(stories, func(a, b model.Story) int {
-				return storyTime(b).Compare(storyTime(a))
-			})
-			stories = stories[:min(len(stories), newLimit)]
-		} else {
-			rank.Sort(stories, now, s.weights)
-			stories = stories[:min(len(stories), hotLimit)]
-		}
-		if err := s.tmpl.ExecuteTemplate(&buf, "page.html", s.pageData(view, stories, hidden, allHidden, now, p, menuOpen)); err != nil {
-			return nil, err
-		}
+		return entry(buf.Bytes(), "application/atom+xml; charset=utf-8"), nil
 	}
-	sum := sha256.Sum256(buf.Bytes())
-	return &cacheEntry{
-		body:  buf.Bytes(),
-		ctype: ctype,
-		etag:  `"` + hex.EncodeToString(sum[:12]) + `"`,
-	}, nil
+
+	switch rq.prefs["show"] {
+	case "multi":
+		stories = slices.DeleteFunc(stories, func(st model.Story) bool { return distinctSources(st) < 2 })
+	case "links":
+		stories = slices.DeleteFunc(stories, func(st model.Story) bool { return st.SelfPost })
+	}
+	if sorter := s.sorters[rq.view]; sorter != nil {
+		sorter(stories, now)
+	}
+	limit := len(stories)
+	switch rq.view {
+	case viewHot:
+		limit = hotLimit
+	case viewRising:
+		limit = risingLimit
+	case viewTop:
+		limit = topLimit
+	case viewNew:
+		limit = newLimit
+	}
+	stories = stories[:min(len(stories), limit)]
+	return s.html(s.pageData(rq, stories, allHidden, now))
 }
 
-// candidates loads the stories in the window from the enabled sources, with
-// sightings from hidden sources removed so they affect neither ranking nor
-// badges. allHidden reports that the filter hides every source.
-func (s *Server) candidates(r *http.Request, now time.Time, hidden []string) (stories []model.Story, allHidden bool, err error) {
+// html executes the page template.
+func (s *Server) html(d pageData) (*cacheEntry, error) {
+	var buf bytes.Buffer
+	if err := s.tmpl.ExecuteTemplate(&buf, "page.html", d); err != nil {
+		return nil, err
+	}
+	return entry(buf.Bytes(), "text/html; charset=utf-8"), nil
+}
+
+func entry(body []byte, ctype string) *cacheEntry {
+	sum := sha256.Sum256(body)
+	return &cacheEntry{body: body, ctype: ctype, etag: `"` + hex.EncodeToString(sum[:12]) + `"`}
+}
+
+// candidates loads the stories since a time from the enabled sources.
+// allHidden reports that the filter hides every source.
+func (s *Server) candidates(r *http.Request, since time.Time, hidden []string) (stories []model.Story, allHidden bool, err error) {
 	enabled := s.enabled(hidden)
 	if len(s.sources) > 0 && len(enabled) == 0 {
 		return nil, true, nil
 	}
-	stories, err = s.store.Stories(r.Context(), model.StoryQuery{
-		Since:   now.Add(-s.opts.Window),
-		Sources: enabled,
-	})
+	stories, err = s.store.Stories(r.Context(), model.StoryQuery{Since: since, Sources: enabled})
 	if err != nil {
 		return nil, false, err
 	}
+	return s.onlyEnabled(stories, enabled), false, nil
+}
+
+// onlyEnabled removes sightings from hidden sources, so they affect neither
+// ranking nor badges, and drops stories left without any.
+func (s *Server) onlyEnabled(stories []model.Story, enabled []string) []model.Story {
 	if len(s.sources) == 0 {
-		return stories, false, nil
+		return stories
 	}
 	out := stories[:0]
 	for _, st := range stories {
@@ -321,7 +416,7 @@ func (s *Server) candidates(r *http.Request, now time.Time, hidden []string) (st
 		st.Sightings = sg
 		out = append(out, st)
 	}
-	return out, false, nil
+	return out
 }
 
 // storyTime is PostedAt, or FirstSeen when that is unknown.
