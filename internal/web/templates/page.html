@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}{{if eq .View "new"}} · New{{end}}</title>
+<link rel="stylesheet" href="{{.CSS}}">
+<link rel="icon" href="{{.Favicon}}" type="image/svg+xml">
+<link rel="alternate" type="application/atom+xml" title="{{.Title}}" href="{{.FeedURL}}">
+</head>
+<body>
+<header>
+<h1><a href="/">{{.Title}}</a></h1>
+<nav>
+<a href="/"{{if eq .View "hot"}} aria-current="page"{{end}}>Hot</a>
+<a href="/new"{{if eq .View "new"}} aria-current="page"{{end}}>New</a>
+<a href="{{.FeedURL}}">Feed</a>
+</nav>
+</header>
+{{- if .Sources}}
+<form method="get" action="{{.Action}}" class="filter">
+<input type="hidden" name="hide" value="">
+<span>Hide:</span>
+{{- range .Sources}}
+<label class="{{.Class}}"><input type="checkbox" name="hide" value="{{.Name}}"{{if .Hidden}} checked{{end}}> {{.Label}}</label>
+{{- end}}
+<button type="submit">Apply</button>
+</form>
+{{- end}}
+<main>
+{{- if .AllHidden}}
+<p class="empty">All sources are hidden. Untick some above.</p>
+{{- else if not .Stories}}
+<p class="empty">Nothing fetched yet.</p>
+{{- else}}
+<ol>
+{{- range .Stories}}
+<li{{if ge .NSources 2}} class="multi"{{end}}><a class="t" href="{{.URL}}" rel="noopener">{{.Title}}</a>
+{{- if .Domain}} <span class="d">{{.Domain}}</span>{{end}}
+<div class="m">
+{{- if .Age}}<time datetime="{{.Datetime}}" title="{{.Full}}">{{.Age}}</time>{{end}}
+{{- if ge .NSources 2}} <span class="n" title="Seen on {{.NSources}} sources">×{{.NSources}}</span>{{end}}
+{{- range .Badges}} <a class="b {{.Class}}{{if .Off}} off{{end}}" href="{{.URL}}" rel="noopener" title="{{.Label}}">{{.Short}}{{if .Stats}} <span>{{.Stats}}</span>{{end}}</a>{{end -}}
+</div></li>
+{{- end}}
+</ol>
+{{- end}}
+</main>
+</body>
+</html>

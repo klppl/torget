@@ -1,0 +1,115 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fbfaf7;
+  --fg: #1d1d1f;
+  --muted: #6b6b70;
+  --line: #e6e3dc;
+  --link: #1a4fa0;
+  --visited: #6b3fa0;
+  --badge: #eeece6;
+  --accent: #c2410c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151517;
+    --fg: #e6e6e8;
+    --muted: #9a9aa2;
+    --line: #2a2a2e;
+    --link: #8db4ff;
+    --visited: #c3a4f0;
+    --badge: #232327;
+    --accent: #fb923c;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 50rem;
+  padding: 0 1rem 3rem;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 1.5rem;
+  padding: 1rem 0 .5rem;
+  border-bottom: 1px solid var(--line);
+}
+h1 { margin: 0; font-size: 1.3rem; }
+h1 a { color: var(--fg); }
+nav { display: flex; gap: 1rem; }
+nav a[aria-current] { color: var(--fg); font-weight: 600; }
+
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .9rem;
+  padding: .5rem 0;
+  font-size: .85rem;
+  color: var(--muted);
+}
+.filter label { white-space: nowrap; cursor: pointer; }
+.filter button {
+  font: inherit;
+  padding: .1rem .6rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--badge);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+ol { list-style: none; margin: 0; padding: 0; }
+li { padding: .55rem 0 .55rem .6rem; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; }
+li.multi { border-left-color: var(--accent); }
+.t { font-weight: 500; }
+.t:visited { color: var(--visited); }
+.d { color: var(--muted); font-size: .85rem; }
+
+.m {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem;
+  margin-top: .2rem;
+  font-size: .78rem;
+  color: var(--muted);
+}
+.m time { min-width: 2.2rem; }
+.n { color: var(--accent); font-weight: 600; }
+
+.b {
+  --c: var(--muted);
+  padding: 0 .4rem;
+  border-radius: 3px;
+  border-left: 3px solid var(--c);
+  background: var(--badge);
+  color: var(--fg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.b span { font-weight: 400; color: var(--muted); }
+.b.off { opacity: .6; }
+
+.src-hn { --c: #ff6600; }
+.src-lobsters { --c: #ac130d; }
+.src-tildenews { --c: #2a9d8f; }
+.src-tildes { --c: #1e7bc4; }
+.src-lesswrong { --c: #5f9b65; }
+.src-feber { --c: #d4a017; }
+.src-digg { --c: #6b6b70; }
+.filter label[class^="src-"] { border-bottom: 2px solid var(--c, transparent); }
+
+.empty { padding: 3rem 0; text-align: center; color: var(--muted); }
+
+@media (max-width: 30rem) {
+  body { font-size: 15px; }
+  header { gap: 1rem; }
+}
