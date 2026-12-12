@@ -18,7 +18,7 @@ const (
 	// Compare with >=.
 	SameDomainThreshold = 0.65
 
-	// TitleOnlyThreshold joins a TitleOnly item (Digg) to a story on any
+	// TitleOnlyThreshold joins a TitleOnly item (a source without article URLs) to a story on any
 	// domain. With no URL evidence, require a clearly higher overlap so that
 	// distinct stories about the same topic stay apart. Compare with >=.
 	TitleOnlyThreshold = 0.75

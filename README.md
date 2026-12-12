@@ -1,13 +1,12 @@
-# Sålla
+# Torget
 
-*Sålla* (Swedish, "to sift") is a small self-hosted news aggregator. It polls
+*Torget* (Swedish, "the square") is a small self-hosted news aggregator. It polls
 the front pages of several tech and discussion sites, merges the same article
 submitted to several of them into one story, and shows a single clean list.
 Each story keeps a badge per site with its points and comments, linking to
 that site's discussion.
 
-Sources in v1: Hacker News, Lobsters, tilde.news, Tildes, LessWrong, Feber
-and Digg (off by default, see below).
+Sources: Hacker News, Lobsters, tilde.news, Tildes, LessWrong and Feber.
 
 - One static Go binary (`CGO_ENABLED=0`), ~13 MB stripped, ~25 MB RSS when idle.
 - SQLite via the pure-Go `modernc.org/sqlite` driver, in WAL mode.
@@ -20,8 +19,8 @@ and Digg (off by default, see below).
 ## Run it
 
 ```sh
-make build          # or: CGO_ENABLED=0 go build -o salla ./cmd/salla
-./salla             # no config needed; listens on :8080, writes salla.db
+make build          # or: CGO_ENABLED=0 go build -o torget ./cmd/torget
+./torget            # no config needed; listens on :8080, writes torget.db
 ```
 
 Open http://localhost:8080. First fetches start within 30 seconds.
@@ -29,20 +28,26 @@ Open http://localhost:8080. First fetches start within 30 seconds.
 With a config file:
 
 ```sh
-cp salla.example.toml salla.toml   # edit as needed
-./salla -config salla.toml         # -debug for verbose logs
+cp torget.example.toml torget.toml   # edit as needed
+./torget                             # reads ./torget.toml; -config <path>, -debug
+./torget -healthcheck                # exit 0 if the running server's /healthz is OK
 ```
+
+Upgrading from the Sålla name: if `torget.toml` / `torget.db` don't exist but
+`salla.toml` / `salla.db` do, they are used (with a warning). Nothing is
+renamed for you.
 
 Docker (distroless, non-root, data in `/data`):
 
 ```sh
 make docker
-docker run -d -p 8080:8080 -v salla-data:/data salla:<version>
+docker run -d -p 8080:8080 -v torget-data:/data torget:<version>
 ```
 
-The container works in `/data`, so `salla.db` lands in the volume and an
-optional `salla.toml` placed there is picked up automatically. The image is
-~27 MB and the container uses ~11 MiB of memory.
+The container works in `/data`, so `torget.db` lands in the volume and an
+optional `torget.toml` placed there is picked up automatically. The image has
+a `HEALTHCHECK` (`/torget -healthcheck`), is ~27 MB, and the container uses
+~10 MiB of memory.
 
 Other targets: `make test` (race tests), `make check` (gofmt, build, vet,
 tests).
@@ -51,37 +56,51 @@ tests).
 
 | Path | What |
 |---|---|
-| `/` | Hot: ranked, deduplicated stories from the last 48 h |
-| `/new` | The same stories, newest first |
-| `/feed.xml` | Atom feed of the hot list (top 50) |
+| `/` | Hot: ranked, deduplicated stories |
+| `/rising` | Stories gaining points fastest right now, compared within each site |
+| `/new` | Newest first |
+| `/top` | Best-placed stories in the window, no age penalty |
+| `/search?q=` | Full-text search over titles and domains, all retained days (plain words, prefix match on the last word, diacritics ignored) |
+| `/s/{id}` | Story page: every sighting with points, comments, rank, gain/hour and sparklines of score and rank over time, plus the merge key. Linked from each story's age |
+| `/feed.xml` | Atom feed of the hot list (top 50); takes `?t=` and `?hide=` |
 | `/healthz` | JSON health: database and per-source last success / failures; 503 if the DB is down |
 
-Hide sources under **Sources**, or with `?hide=feber,digg`. The choice is
+List views take a time window, `?t=24h`, `48h` or `7d` (default 48h; Top 24h),
+shown as chips next to the nav.
+
+Hide sources under **Sources**, or with `?hide=feber,tildes`. The choice is
 stored in a cookie; `?hide=` clears it. No accounts.
+
+**New since your last visit**: stories first seen after your previous visit
+get a dot and the header shows how many. A visit ends after 30 minutes
+without a page view. "Mark all read" (`/visit/reset`) clears them. Stored in
+the `torget_visit` cookie.
 
 **Display** changes the look with one click per setting (stored in a cookie,
 no JavaScript): density (dense / compact / comfortable), 1–5 columns
 (newspaper flow, fewer on narrow screens), layout (rows / cards / newspaper),
 theme (auto / light / dark / sepia / terminal), font (sans / serif / mono),
-badges (full / labels / dots), story numbers, and "cross-posted only". New
+badges (full / labels / dots), story numbers, and Show: all /
+cross-posted only / links only (hides self-posts). New
 options are one entry in `prefDefs` (`internal/web/prefs.go`) plus a
 `.<key>-<value>` rule in `style.css`.
 
 ## Configuration
 
-Everything is optional. See [`salla.example.toml`](salla.example.toml).
+Everything is optional. See [`torget.example.toml`](torget.example.toml).
 
 | Key | Default | Meaning |
 |---|---|---|
 | `listen` | `:8080` | HTTP listen address |
-| `db` | `salla.db` | SQLite file |
-| `user_agent` | `Salla/0.1 (+https://github.com/klppl/torget)` | Sent on every request. Put your own contact URL here |
+| `db` | `torget.db` | SQLite file |
+| `user_agent` | `Torget/0.1 (+https://github.com/klppl/torget)` | Sent on every request. Put your own contact URL here |
+| `base_url` | `""` | Public URL, e.g. `https://news.example.se`. Makes Atom feed links absolute and adds `rel=canonical` |
 | `retention_days` | `14` | Stories not seen for this long are pruned |
 | `prune_interval` | `1h` | How often pruning runs |
 | `default_interval` | `12m` | Poll interval for sources without their own (minimum `1m`) |
 | `fetch_timeout` | `20s` | Per-request timeout |
 | `max_concurrency` | `3` | Simultaneous fetches |
-| `fuzzy` | `false` | Also group items with very similar titles (see below) |
+| `fuzzy` | `true` | Also group items with very similar titles (see below) |
 
 Sources are `[[source]]` tables. If you list any, only those run; with none,
 all built-in sources run.
@@ -89,12 +108,13 @@ all built-in sources run.
 | Key | Meaning |
 |---|---|
 | `name` | Unique name, used in badges, filters and the DB (default: `kind`) |
-| `kind` | Adapter: `hn`, `lobsters`, `tildes`, `lesswrong`, `feber`, `digg` |
+| `kind` | Adapter: `hn`, `lobsters`, `tildes`, `lesswrong`, `feber` |
 | `url` | Base URL override (e.g. `https://tilde.news` for a Lobsters-kind site) |
 | `interval` | Poll interval, e.g. `"15m"` |
 | `enabled` | `false` to keep it configured but off |
 | `limit` | Max items per fetch (adapter default otherwise) |
 | `label`, `short` | Display name and badge text |
+| `weight` | Rank weight, `(0, 10]`, default 1. Feber defaults to 0.5: it is an editorial, newest-first feed, so its "#1" is just its latest post |
 
 Unknown keys are an error, so typos don't pass silently.
 
@@ -109,7 +129,9 @@ Unknown keys are an error, so typos don't pass silently.
 | `tildes` | `topics.atom` | The feed is newest-first and ignores sort parameters, so the adapter ranks by the votes embedded in each entry |
 | `lesswrong` | GraphQL `posts(view: "frontpage")` | The RSS feed is 720 KB with no scores; GraphQL is a few KB |
 | `feber` | `/rss/` | Editorial site: no points or comments, badge shows the name only |
-| `digg` | `news-sitemap.xml` | No feed or outbound article URLs exist (robots.txt disallows `/api/`). Items are *title-only* and can only join other stories through fuzzy matching, so enable it together with `fuzzy = true`. In testing, Digg's rewritten headlines rarely match. |
+
+Every fetch honours `Retry-After` on 429/503 (capped at 6 h) on top of the
+exponential backoff.
 
 ### Deduplication
 
@@ -123,29 +145,41 @@ Unknown keys are an error, so typos don't pass silently.
    *sighting* per source.
 3. **Self-posts** (Ask HN, Tildes text topics, most LessWrong posts) are their
    own stories, keyed by their discussion URL.
-4. **Fuzzy** (opt-in): a new item with no URL match joins a story from the
-   last 48 h on the same domain whose title tokens have Jaccard similarity
-   ≥ 0.65, or, for title-only items like Digg, any story at ≥ 0.75.
+4. **Fuzzy** (on by default): a new item with no URL match joins a story from
+   the last 48 h on the same domain whose title tokens have Jaccard similarity
+   ≥ 0.65 (or, for title-only items without an article URL, any story at
+   ≥ 0.75).
 
 ### Ranking
 
-`internal/rank/rank.go`, one function with named constants. Each sighting
-scores by its position in its source's current list (#1 = 1.0), halved if it
-has dropped off that front page; sightings are summed, multiplied by
-`1 + 0.5 × (sources − 1)`, and divided by `(age_hours + 2)^1.5`. Points and
-comment counts are shown but not used: they aren't comparable across sites.
+`internal/rank`, small functions with named constants.
+
+- **Hot**: each sighting scores by its position in its source's current list
+  (#1 = 1.0), times the source `weight`, halved if it has dropped off that
+  front page; sightings are summed, multiplied by `1 + 0.5 × (sources − 1)`,
+  and divided by `(age_hours + 2)^1.5`. Points and comments are shown but not
+  used: they aren't comparable across sites.
+- **Top**: the same without the age term.
+- **Rising**: points gained per hour over the last ~2 h (from the score
+  history), normalized within each site (`log2(1 + gain / that site's median
+  gain)`), weighted, boosted for multiple sources, divided by
+  `(age_hours + 2)^0.5`.
+
+Every change in a sighting's points, comments or rank is recorded
+(`sighting_history`) for Rising and the story-page sparklines, and pruned
+with the rest.
 
 ### Layout
 
 ```
-cmd/salla          main: config, wiring, graceful shutdown
+cmd/torget         main: config, wiring, graceful shutdown, -healthcheck
 internal/config    TOML config + defaults
 internal/source    adapter interface, registry, one file per site, fixtures in testdata/
 internal/canon     URL canonicalization and title similarity
-internal/store     SQLite schema (embedded migrations), grouping, queries, pruning
+internal/store     SQLite schema (embedded migrations), grouping, history, FTS5 search, pruning
 internal/fetch     HTTP client, scheduler with backoff, pruner
-internal/rank      cross-source score
-internal/web       handlers, templates, CSS, Atom feed, page cache
+internal/rank      Hot / Top / Rising scores
+internal/web       handlers, templates, CSS, Atom feed, display prefs, visits, page cache
 ```
 
 The rendered pages are cached in memory and invalidated after every fetch.

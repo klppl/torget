@@ -44,7 +44,7 @@ const (
 // It is deliberately based on list positions only, not on points or comment
 // counts. Those numbers are not comparable across sources (a top HN story has
 // thousands of points, a top tilde.news story three) and some sources have
-// none at all (Feber, Digg). Each site's own ranking already folds its
+// none at all (Feber). Each site's own ranking already folds its
 // engagement into the position, so the position is the one signal that means
 // the same thing everywhere.
 func Score(s model.Story, now time.Time, w Weights) float64 {

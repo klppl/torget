@@ -8,7 +8,7 @@ import (
 )
 
 // Unknown marks a Score or Comments value the source does not provide
-// (Feber, Digg sitemap).
+// (e.g. Feber).
 const Unknown = -1
 
 // Item is one entry as a source reports it, before deduplication.
@@ -23,7 +23,7 @@ type Item struct {
 	Rank          int       // 1-based position in the source's current list
 	Author        string    // optional
 	PostedAt      time.Time // when it was submitted; zero if unknown
-	TitleOnly     bool      // item has no article URL we can trust for dedup (Digg); fuzzy matching may join it across domains
+	TitleOnly     bool      // item has no article URL we can trust for dedup (e.g. sitemap-only sources); fuzzy matching may join it across domains
 }
 
 // ErrNotFound is returned by lookups (e.g. a story id) that match nothing.

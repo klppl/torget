@@ -53,7 +53,7 @@ type atomEntry struct {
 // are absolute when Options.BaseURL is set, relative otherwise.
 func (s *Server) writeFeed(w io.Writer, stories []model.Story, rq request, now time.Time) error {
 	self := "/feed.xml"
-	id := "tag:salla,2026:feed"
+	id := "tag:torget,2026:feed"
 	q := url.Values{}
 	if len(rq.hidden) > 0 {
 		q.Set(hideParam, strings.Join(rq.hidden, ","))
@@ -152,7 +152,7 @@ func entryID(st model.Story) string {
 	if u, err := url.Parse(st.Key); err == nil && u.IsAbs() {
 		return st.Key
 	}
-	return fmt.Sprintf("tag:salla,2026:story:%d", st.ID)
+	return fmt.Sprintf("tag:torget,2026:story:%d", st.ID)
 }
 
 // lastSeen is the latest sighting LastSeen, falling back to FirstSeen and

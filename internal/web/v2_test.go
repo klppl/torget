@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/klppl/torget/internal/canon"
 	"github.com/klppl/torget/internal/model"
 )
 
@@ -513,7 +512,7 @@ func TestBaseURL(t *testing.T) {
 	// Without base_url: relative links, no canonical, no related link.
 	s = newTest(t, &fakeStore{stories: testStories()})
 	feed := get(t, s, "/feed.xml").Body.String()
-	mustContain(t, feed, `<id>tag:salla,2026:feed</id>`, `<link href="/feed.xml" rel="self"`, `<link href="/" rel="alternate"`)
+	mustContain(t, feed, `<id>tag:torget,2026:feed</id>`, `<link href="/feed.xml" rel="self"`, `<link href="/" rel="alternate"`)
 	if strings.Contains(feed, `rel="related"`) || strings.Contains(get(t, s, "/").Body.String(), "canonical") {
 		t.Error("absolute bits without base_url")
 	}
@@ -525,7 +524,7 @@ func TestDisplayDomainApplied(t *testing.T) {
 	stories[1].Domain = puny
 	stories[1].ID = 2
 	s := newTest(t, &fakeStore{stories: stories})
-	want := `<span class="d">` + canon.DisplayDomain(puny) + `</span>`
+	want := `<span class="d">bücher.example</span>`
 	mustContain(t, get(t, s, "/").Body.String(), want)
 	mustContain(t, get(t, s, "/s/2").Body.String(), want)
 }
