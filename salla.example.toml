@@ -1,0 +1,48 @@
+# Sålla config. Every key is optional; the values below are the defaults.
+# Copy to salla.toml (read from the working directory) or pass -config <path>.
+
+listen           = ":8080"
+db               = "salla.db"
+user_agent       = "Salla/0.1 (+https://github.com/klppl/torget)" # include a contact URL
+retention_days   = 14
+prune_interval   = "1h"
+default_interval = "12m"  # poll interval for sources without their own
+fetch_timeout    = "20s"
+max_concurrency  = 3
+fuzzy            = false  # group similar titles; needed for Digg to join other stories
+
+# If you list any [[source]] tables, only those are used.
+# kind: hn, lobsters, tildes, lesswrong, feber, digg
+# Optional per source: url, interval, enabled, limit, label, short.
+
+[[source]]
+name = "hn"
+kind = "hn"
+
+[[source]]
+name = "lobsters"
+kind = "lobsters"
+url  = "https://lobste.rs"
+
+[[source]]
+name = "tildenews"
+kind = "lobsters" # tilde.news runs the Lobsters code
+url  = "https://tilde.news"
+
+[[source]]
+name     = "tildes"
+kind     = "tildes"
+interval = "15m"
+
+[[source]]
+name = "lesswrong"
+kind = "lesswrong"
+
+[[source]]
+name = "feber"
+kind = "feber"
+
+[[source]]
+name    = "digg"
+kind    = "digg"
+enabled = false # title-only source; turn on together with fuzzy = true

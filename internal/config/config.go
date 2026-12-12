@@ -34,6 +34,19 @@ type Source struct {
 	Interval time.Duration `toml:"interval"`
 	Enabled  *bool         `toml:"enabled"` // nil = true
 	Limit    int           `toml:"limit"`
+	Label    string        `toml:"label"` // display name; default from the source name
+	Short    string        `toml:"short"` // badge text; default from the source name
+}
+
+// knownLabels gives display names for the default source names.
+var knownLabels = map[string][2]string{
+	"hn":        {"Hacker News", "HN"},
+	"lobsters":  {"Lobsters", "L"},
+	"tildenews": {"tilde.news", "~"},
+	"tildes":    {"Tildes", "T"},
+	"lesswrong": {"LessWrong", "LW"},
+	"feber":     {"Feber", "F"},
+	"digg":      {"Digg", "D"},
 }
 
 // DefaultSources is used when the config file lists no [[source]] tables.
@@ -110,6 +123,20 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("source %q: duplicate name", s.Name)
 		}
 		seen[s.Name] = true
+		if l, ok := knownLabels[s.Name]; ok {
+			if s.Label == "" {
+				s.Label = l[0]
+			}
+			if s.Short == "" {
+				s.Short = l[1]
+			}
+		}
+		if s.Label == "" {
+			s.Label = s.Name
+		}
+		if s.Short == "" {
+			s.Short = s.Name
+		}
 		if s.Interval == 0 {
 			s.Interval = c.DefaultPoll
 		}

@@ -1,0 +1,5 @@
+.git
+salla
+*.db
+*.db-wal
+*.db-shm
