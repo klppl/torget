@@ -1,5 +1,5 @@
-BIN     := salla
-PKG     := ./cmd/salla
+BIN     := torget
+PKG     := ./cmd/torget
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w
 
@@ -9,7 +9,7 @@ build:
 	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) $(PKG)
 
 run: build
-	./$(BIN) -config salla.toml
+	./$(BIN) -config torget.toml
 
 test:
 	go test -race ./...
@@ -22,7 +22,7 @@ fmt:
 	gofmt -w .
 
 docker:
-	docker build -t salla:$(VERSION) .
+	docker build -t torget:$(VERSION) .
 
 clean:
 	rm -f $(BIN)

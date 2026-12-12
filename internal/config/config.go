@@ -1,10 +1,12 @@
 // Package config loads the TOML config file. Every field has a default, so
-// Sålla runs with no config file at all.
+// Torget runs with no config file at all.
 package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -15,6 +17,7 @@ import (
 // Config is the whole config file.
 type Config struct {
 	Listen         string        `toml:"listen"`           // HTTP listen address
+	BaseURL        string        `toml:"base_url"`         // public absolute URL, e.g. "https://torget.example"; "" = relative links only
 	DB             string        `toml:"db"`               // SQLite file path
 	UserAgent      string        `toml:"user_agent"`       // sent on every fetch; include a contact URL
 	RetentionDays  int           `toml:"retention_days"`   // prune items older than this
@@ -22,7 +25,7 @@ type Config struct {
 	DefaultPoll    time.Duration `toml:"default_interval"` // poll interval for sources that set none
 	FetchTimeout   time.Duration `toml:"fetch_timeout"`    // per-request timeout
 	MaxConcurrency int           `toml:"max_concurrency"`  // simultaneous fetches
-	Fuzzy          bool          `toml:"fuzzy"`            // enable fuzzy title grouping (phase 2)
+	Fuzzy          bool          `toml:"fuzzy"`            // group similar titles across sites (default true)
 	Sources        []Source      `toml:"source"`
 }
 
@@ -36,7 +39,7 @@ type Source struct {
 	Limit    int           `toml:"limit"`
 	Label    string        `toml:"label"`  // display name; default from the source name
 	Short    string        `toml:"short"`  // badge text; default from the source name
-	Weight   float64       `toml:"weight"` // rank weight, default 1 (0.5 = half as important)
+	Weight   float64       `toml:"weight"` // rank weight in (0, 10]; 0 = unset = 1 (0.5 = half as important)
 }
 
 // knownLabels gives display names for the default source names.
@@ -47,34 +50,69 @@ var knownLabels = map[string][2]string{
 	"tildes":    {"Tildes", "T"},
 	"lesswrong": {"LessWrong", "LW"},
 	"feber":     {"Feber", "F"},
-	"digg":      {"Digg", "D"},
 }
 
 // DefaultSources is used when the config file lists no [[source]] tables.
 func DefaultSources() []Source {
-	off := false
 	return []Source{
 		{Name: "hn", Kind: "hn"},
 		{Name: "lobsters", Kind: "lobsters", URL: "https://lobste.rs"},
 		{Name: "tildenews", Kind: "lobsters", URL: "https://tilde.news"},
 		{Name: "tildes", Kind: "tildes"},
 		{Name: "lesswrong", Kind: "lesswrong"},
-		{Name: "feber", Kind: "feber"},
-		{Name: "digg", Kind: "digg", Enabled: &off}, // title-only; useful once fuzzy = true
+		// Feber is an editorial feed in plain chronological order: every post
+		// is "on the front page" and there are no votes, so its sightings say
+		// less about importance than a voted front page does. Half weight.
+		{Name: "feber", Kind: "feber", Weight: 0.5},
 	}
+}
+
+// Default file names, and the names Torget used while it was called Sålla.
+const (
+	DefaultPath = "torget.toml"
+	DefaultDB   = "torget.db"
+	LegacyPath  = "salla.toml"
+	LegacyDB    = "salla.db"
+)
+
+// ResolvePath picks the config file to load. When the -config flag was not
+// given (explicit false), path is DefaultPath and it does not exist but
+// LegacyPath does, it returns LegacyPath and legacy true.
+func ResolvePath(path string, explicit bool) (string, bool) {
+	if explicit || path != DefaultPath || exists(path) || !exists(LegacyPath) {
+		return path, false
+	}
+	return LegacyPath, true
+}
+
+// ResolveDB applies the same fallback to the database: when c.DB is the
+// default DefaultDB, it does not exist and LegacyDB does, it switches c.DB to
+// LegacyDB and reports true. Files are never renamed.
+func (c *Config) ResolveDB() bool {
+	if c.DB != DefaultDB || exists(DefaultDB) || !exists(LegacyDB) {
+		return false
+	}
+	c.DB = LegacyDB
+	return true
+}
+
+func exists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
 }
 
 // Default returns the built-in configuration.
 func Default() Config {
 	return Config{
 		Listen:         ":8080",
-		DB:             "salla.db",
-		UserAgent:      "Salla/0.1 (+https://github.com/klppl/torget)",
+		DB:             DefaultDB,
+		UserAgent:      "Torget/0.1 (+https://github.com/klppl/torget)",
 		RetentionDays:  14,
 		PruneInterval:  time.Hour,
 		DefaultPoll:    12 * time.Minute,
 		FetchTimeout:   20 * time.Second,
 		MaxConcurrency: 3,
+		Fuzzy:          true,
 		Sources:        DefaultSources(),
 	}
 }
@@ -111,6 +149,13 @@ func (c *Config) Validate() error {
 	if c.MaxConcurrency < 1 {
 		c.MaxConcurrency = 1
 	}
+	if c.BaseURL != "" {
+		u, err := url.Parse(c.BaseURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("base_url %q: must be an absolute http(s) URL", c.BaseURL)
+		}
+		c.BaseURL = strings.TrimRight(c.BaseURL, "/")
+	}
 	seen := map[string]bool{}
 	for i := range c.Sources {
 		s := &c.Sources[i]
@@ -143,6 +188,12 @@ func (c *Config) Validate() error {
 		}
 		if s.Interval < time.Minute {
 			return fmt.Errorf("source %q: interval %s is below 1m", s.Name, s.Interval)
+		}
+		if s.Weight == 0 {
+			s.Weight = 1
+		}
+		if !(s.Weight > 0 && s.Weight <= 10) { // also rejects NaN
+			return fmt.Errorf("source %q: weight %v must be in (0, 10]", s.Name, s.Weight)
 		}
 	}
 	return nil

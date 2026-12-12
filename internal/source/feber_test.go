@@ -13,7 +13,7 @@ import (
 	"github.com/klppl/torget/internal/model"
 )
 
-// Test helpers shared by the LessWrong, Feber and Digg tests.
+// Test helpers shared by the LessWrong and Feber tests.
 
 func bFixture(t *testing.T, name string) []byte {
 	t.Helper()

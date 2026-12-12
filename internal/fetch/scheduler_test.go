@@ -3,6 +3,7 @@ package fetch
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -269,6 +270,43 @@ func TestRetryAfterHonoured(t *testing.T) {
 	}
 }
 
+// TestRetryAfterFromHTTPError drives a real 429 through source.Get, wrapped
+// the way adapters wrap it, and checks the scheduler backs off.
+func TestRetryAfterFromHTTPError(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Retry-After", "3600")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+
+	var gotErr atomic.Value
+	st := newFakeStore()
+	s := New(st, srv.Client(), Options{Logger: quietLogger()})
+	s.Add(&fakeSource{name: "limited", fetch: func(ctx context.Context) ([]model.Item, error) {
+		_, _, err := source.Get(ctx, srv.Client(), srv.URL+"/hot.json", source.State{}, nil)
+		err = fmt.Errorf("limited: %w", err)
+		gotErr.Store(err)
+		return nil, err
+	}}, time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error)
+	go func() { done <- s.Run(ctx) }()
+	waitFor(t, "first fetch", func() bool { return st.get(st.errors, "limited") == 1 })
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	<-done
+
+	var ra RetryAfterError
+	if err, _ := gotErr.Load().(error); !errors.As(err, &ra) || ra.RetryAfter() != time.Hour {
+		t.Fatalf("error %v does not carry Retry-After 1h", err)
+	}
+	if h := hits.Load(); h != 1 {
+		t.Fatalf("server hit %d times despite Retry-After", h)
+	}
+}
+
 func TestRunPruner(t *testing.T) {
 	st := newFakeStore()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -293,7 +331,7 @@ func TestNewClientUserAgent(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := NewClient("Salla/test (+https://example.com)", 5*time.Second)
+	c := NewClient("Torget/test (+https://example.com)", 5*time.Second)
 	if c.Timeout != 5*time.Second {
 		t.Fatalf("timeout = %v", c.Timeout)
 	}
@@ -315,7 +353,7 @@ func TestNewClientUserAgent(t *testing.T) {
 	resp.Body.Close()
 	mu.Lock()
 	defer mu.Unlock()
-	if len(got) != 2 || got[0] != "Salla/test (+https://example.com)" || got[1] != "custom" {
+	if len(got) != 2 || got[0] != "Torget/test (+https://example.com)" || got[1] != "custom" {
 		t.Fatalf("User-Agent = %q", got)
 	}
 }

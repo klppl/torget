@@ -1,4 +1,4 @@
-// Command salla is a self-hosted news aggregator that deduplicates front-page
+// Command torget is a self-hosted news aggregator that deduplicates front-page
 // items across several sites and serves them as one list.
 package main
 
@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -23,29 +24,60 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
+	cfgPath := flag.String("config", config.DefaultPath, "path to TOML config file; missing default file means built-in defaults")
+	debug := flag.Bool("debug", false, "debug logging")
+	health := flag.Bool("healthcheck", false, "check /healthz of the server on the configured port and exit 0 (healthy) or 1")
+	flag.Parse()
+
+	explicit := false
+	flag.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "config" })
+	path, legacy := config.ResolvePath(*cfgPath, explicit)
+
+	if *health {
+		if err := healthcheck(path, explicit); err != nil {
+			fmt.Fprintln(os.Stderr, "unhealthy:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if err := run(path, explicit, legacy, *debug); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
-	cfgPath := flag.String("config", "salla.toml", "path to TOML config file; missing default file means built-in defaults")
-	debug := flag.Bool("debug", false, "debug logging")
-	flag.Parse()
+// healthcheck loads the config the server would load (without opening the
+// database) and GETs /healthz on the loopback address of its listen port.
+func healthcheck(path string, explicit bool) error {
+	cfg, err := config.Load(path, explicit)
+	if err != nil {
+		return err
+	}
+	port, err := listenPort(cfg.Listen)
+	if err != nil {
+		return err
+	}
+	return checkHealth(&http.Client{Timeout: 3 * time.Second}, "http://"+net.JoinHostPort("127.0.0.1", port)+"/healthz")
+}
+
+func run(cfgPath string, explicit, legacy, debug bool) error {
 
 	level := slog.LevelInfo
-	if *debug {
+	if debug {
 		level = slog.LevelDebug
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 	slog.SetDefault(log)
 
-	explicit := false
-	flag.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "config" })
-	cfg, err := config.Load(*cfgPath, explicit)
+	if legacy {
+		log.Warn("deprecated config file name: rename it to "+config.DefaultPath, "file", cfgPath)
+	}
+	cfg, err := config.Load(cfgPath, explicit)
 	if err != nil {
 		return err
+	}
+	if cfg.ResolveDB() {
+		log.Warn("deprecated database file name: rename it (with its -wal/-shm files) to "+config.DefaultDB, "db", cfg.DB)
 	}
 
 	db, err := store.Open(cfg.DB, store.Options{Fuzzy: cfg.Fuzzy})
@@ -56,9 +88,9 @@ func run() error {
 
 	var infos []web.SourceInfo
 	for _, s := range cfg.Sources {
-		infos = append(infos, web.SourceInfo{Name: s.Name, Label: s.Label, Short: s.Short})
+		infos = append(infos, web.SourceInfo{Name: s.Name, Label: s.Label, Short: s.Short, Weight: s.Weight})
 	}
-	srv, err := web.New(db, web.Options{Sources: infos, Logger: log})
+	srv, err := web.New(db, web.Options{Sources: infos, Logger: log, BaseURL: cfg.BaseURL})
 	if err != nil {
 		return err
 	}

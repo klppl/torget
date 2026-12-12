@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Helpers shared by the LessWrong, Feber and Digg adapters. Names carry a
+// Helpers shared by the LessWrong and Feber adapters. Names carry a
 // "b" prefix so they cannot clash with util_a.go on merge.
 
 // bBaseOr returns cfg URL without a trailing slash, or def when it is empty.
