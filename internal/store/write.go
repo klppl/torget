@@ -12,12 +12,10 @@ import (
 	"github.com/klppl/torget/internal/source"
 )
 
-// Fuzzy thresholds.
-// TODO(coordinator): use canon thresholds (canon.SameDomainThreshold,
-// canon.TitleOnlyThreshold) once the canon worker's branch is merged.
-var (
-	sameDomainThreshold = 0.6  // article vs article on the same domain
-	titleOnlyThreshold  = 0.75 // either side TitleOnly: any domain
+// Fuzzy thresholds; tuned in package canon next to the tokenizer.
+const (
+	sameDomainThreshold = canon.SameDomainThreshold // article vs article on the same domain
+	titleOnlyThreshold  = canon.TitleOnlyThreshold  // either side TitleOnly: any domain
 )
 
 const maxErrLen = 500
