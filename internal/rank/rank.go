@@ -48,27 +48,35 @@ const (
 // engagement into the position, so the position is the one signal that means
 // the same thing everywhere.
 func Score(s model.Story, now time.Time, w Weights) float64 {
-	var sum float64
-	sources := make(map[string]struct{}, len(s.Sightings))
-	for _, sg := range s.Sightings {
-		wt := 1.0
-		if !sg.OnFrontPage {
-			wt = OffFrontPageWeight
-		}
-		sum += wt * w.Of(sg.Source) * position(sg.Rank, sg.ListSize)
-		sources[sg.Source] = struct{}{}
-	}
-	if sum == 0 {
+	top := Top(s, w)
+	if top == 0 {
 		return 0
 	}
+	return top / math.Pow(ageHours(s, now)+AgeOffsetHours, Gravity)
+}
 
-	boost := 1 + Boost*float64(len(sources)-1)
-
+// ageHours is the age of s at now in hours, never negative: future
+// timestamps (clock skew) count as age 0, not as a bonus.
+func ageHours(s model.Story, now time.Time) float64 {
 	age := now.Sub(storyTime(s)).Hours()
-	if age < 0 || math.IsNaN(age) { // future timestamps, clock skew
-		age = 0
+	if age < 0 || math.IsNaN(age) {
+		return 0
 	}
-	return sum * boost / math.Pow(age+AgeOffsetHours, Gravity)
+	return age
+}
+
+// boost is the multi-source factor 1 + Boost*(n-1) for the number of
+// distinct sources in s. It counts sources, not sightings, and ignores
+// weights: a down-weighted source still confirms the story is interesting.
+func boost(s model.Story) float64 {
+	sources := make(map[string]struct{}, len(s.Sightings))
+	for _, sg := range s.Sightings {
+		sources[sg.Source] = struct{}{}
+	}
+	if len(sources) == 0 {
+		return 1
+	}
+	return 1 + Boost*float64(len(sources)-1)
 }
 
 // position maps a 1-based rank in a list of listSize items to (0, 1]:
@@ -99,20 +107,29 @@ func storyTime(s model.Story) time.Time {
 // Sort orders stories by Score, highest first. It is stable, and ties go to
 // the newer story.
 func Sort(stories []model.Story, now time.Time, w Weights) {
-	type scored struct {
-		s     model.Story
-		score float64
+	sortBy(stories, func(s model.Story) [2]float64 { return [2]float64{Score(s, now, w), 0} })
+}
+
+// sortBy sorts stories stably by key, highest first, comparing the key's
+// elements in order; full ties go to the newer story. Keys are computed once
+// per story.
+func sortBy(stories []model.Story, key func(model.Story) [2]float64) {
+	type keyed struct {
+		s model.Story
+		k [2]float64
 	}
-	tmp := make([]scored, len(stories))
+	tmp := make([]keyed, len(stories))
 	for i, s := range stories {
-		tmp[i] = scored{s, Score(s, now, w)}
+		tmp[i] = keyed{s, key(s)}
 	}
-	slices.SortStableFunc(tmp, func(a, b scored) int {
-		switch {
-		case a.score > b.score:
-			return -1
-		case a.score < b.score:
-			return 1
+	slices.SortStableFunc(tmp, func(a, b keyed) int {
+		for i := range a.k {
+			switch {
+			case a.k[i] > b.k[i]:
+				return -1
+			case a.k[i] < b.k[i]:
+				return 1
+			}
 		}
 		return storyTime(b.s).Compare(storyTime(a.s))
 	})
