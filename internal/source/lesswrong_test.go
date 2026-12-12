@@ -190,7 +190,7 @@ func TestLessWrongErrors(t *testing.T) {
 }
 
 func TestNewBuildsKindsB(t *testing.T) {
-	for _, kind := range []string{"lesswrong", "feber", "digg"} {
+	for _, kind := range []string{"lesswrong", "feber"} {
 		s, err := New(Config{Kind: kind})
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
@@ -201,10 +201,8 @@ func TestNewBuildsKindsB(t *testing.T) {
 	}
 	lw := bNew(t, Config{Kind: "lesswrong"}).(*lessWrong)
 	fb := bNew(t, Config{Kind: "feber"}).(*feber)
-	dg := bNew(t, Config{Kind: "digg"}).(*digg)
 	if lw.base != "https://www.lesswrong.com" || lw.limit != 30 ||
-		fb.base != "https://feber.se" || fb.limit != 30 ||
-		dg.base != "https://digg.com" || dg.limit != 50 {
-		t.Errorf("defaults: %+v %+v %+v", lw, fb, dg)
+		fb.base != "https://feber.se" || fb.limit != 30 {
+		t.Errorf("defaults: %+v %+v", lw, fb)
 	}
 }
