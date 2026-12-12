@@ -16,9 +16,10 @@
 <a href="/new"{{if eq .View "new"}} aria-current="page"{{end}}>New</a>
 <a href="{{.FeedURL}}">Feed</a>
 </nav>
-</header>
 {{- if .Sources}}
-<form method="get" action="{{.Action}}" class="filter">
+<details class="filter">
+<summary>Sources</summary>
+<form method="get" action="{{.Action}}">
 <input type="hidden" name="hide" value="">
 <span>Hide:</span>
 {{- range .Sources}}
@@ -26,7 +27,9 @@
 {{- end}}
 <button type="submit">Apply</button>
 </form>
+</details>
 {{- end}}
+</header>
 <main>
 {{- if .AllHidden}}
 <p class="empty">All sources are hidden. Untick some above.</p>
@@ -37,11 +40,11 @@
 {{- range .Stories}}
 <li{{if ge .NSources 2}} class="multi"{{end}}><a class="t" href="{{.URL}}" rel="noopener">{{.Title}}</a>
 {{- if .Domain}} <span class="d">{{.Domain}}</span>{{end}}
-<div class="m">
+<span class="m">
 {{- if .Age}}<time datetime="{{.Datetime}}" title="{{.Full}}">{{.Age}}</time>{{end}}
 {{- if ge .NSources 2}} <span class="n" title="Seen on {{.NSources}} sources">×{{.NSources}}</span>{{end}}
 {{- range .Badges}} <a class="b {{.Class}}{{if .Off}} off{{end}}" href="{{.URL}}" rel="noopener" title="{{.Label}}">{{.Short}}{{if .Stats}} <span>{{.Stats}}</span>{{end}}</a>{{end -}}
-</div></li>
+</span></li>
 {{- end}}
 </ol>
 {{- end}}

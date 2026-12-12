@@ -1,4 +1,4 @@
-// Package web serves Sålla's server-rendered pages, the Atom feed and the
+// Package web serves Torget's server-rendered pages, the Atom feed and the
 // health endpoint. Pages are plain HTML with no JavaScript; rendered bytes
 // are cached in memory until the scheduler calls Invalidate.
 package web
@@ -30,7 +30,7 @@ var staticFS embed.FS
 
 const (
 	defaultWindow = 48 * time.Hour
-	defaultTitle  = "Sålla"
+	defaultTitle  = "Torget"
 
 	hotLimit  = 60
 	newLimit  = 100
@@ -54,7 +54,7 @@ type Options struct {
 	Logger  *slog.Logger
 	Now     func() time.Time
 	Window  time.Duration // how far back the hot and new views look; default 48h
-	Title   string        // default "Sålla"
+	Title   string        // default "Torget"
 }
 
 // Server renders the UI. Create it with New.

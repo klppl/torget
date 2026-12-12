@@ -163,7 +163,7 @@ func TestHotPage(t *testing.T) {
 	mustContain(t, body, `title="Feber #5">F</a>`)
 	// Self-post: title links to the discussion, no domain.
 	mustContain(t, body, `<a class="t" href="https://tildes.net/~tech/abc" rel="noopener">Ask Tildes: favourite editor?</a>
-<div class="m">`)
+<span class="m">`)
 	// Hot order: the two-source story first.
 	if strings.Index(body, "Rust 2.0") > strings.Index(body, "Svensk nyhet") {
 		t.Error("multi-source story should rank first")
