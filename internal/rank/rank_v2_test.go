@@ -52,10 +52,10 @@ func TestWeights(t *testing.T) {
 	}
 
 	s := story(time.Hour, sighting("feber", 1, 30))
-	if !(Score(s, now, w) < Score(s, now, nil)) || !(Top(s, w) < Top(s, nil)) {
+	if !(Score(s, now, w, nil) < Score(s, now, nil, nil)) || !(Top(s, w, nil) < Top(s, nil, nil)) {
 		t.Error("weight 0.5 did not lower the score")
 	}
-	if Score(s, now, Weights{"hn": 0.1}) != Score(s, now, nil) {
+	if Score(s, now, Weights{"hn": 0.1}, nil) != Score(s, now, nil, nil) {
 		t.Error("another source's weight changed the score")
 	}
 	// A down-weighted Feber #1 sorts below a full-weight HN #1 of the same age.
@@ -64,22 +64,22 @@ func TestWeights(t *testing.T) {
 	wantOrder(t, list, "hn", "feber")
 
 	// The multi-source boost counts a down-weighted source in full.
-	one := Top(story(time.Hour, sighting("hn", 1, 30)), w)
-	two := Top(story(time.Hour, sighting("hn", 1, 30), sighting("feber", 1, 30)), w)
+	one := Top(story(time.Hour, sighting("hn", 1, 30)), w, nil)
+	two := Top(story(time.Hour, sighting("hn", 1, 30), sighting("feber", 1, 30)), w, nil)
 	if want := (1 + 0.5) * (1 + Boost); math.Abs(two/one-want) > 1e-9 {
 		t.Errorf("boost with weighted source: ratio %v, want %v", two/one, want)
 	}
 }
 
 func TestTopIgnoresAge(t *testing.T) {
-	a := Top(story(0, sighting("hn", 3, 30)), nil)
-	b := Top(story(72*time.Hour, sighting("hn", 3, 30)), nil)
+	a := Top(story(0, sighting("hn", 3, 30)), nil, nil)
+	b := Top(story(72*time.Hour, sighting("hn", 3, 30)), nil, nil)
 	if a != b || a == 0 {
 		t.Fatalf("Top depends on age: %v vs %v", a, b)
 	}
 	// Score is Top with decay.
 	s := story(5*time.Hour, sighting("hn", 3, 30), sighting("lobsters", 7, 25))
-	if got, want := Score(s, now, nil), Top(s, nil)/math.Pow(5+AgeOffsetHours, Gravity); math.Abs(got-want) > 1e-12 {
+	if got, want := Score(s, now, nil, nil), Top(s, nil, nil)/math.Pow(5+AgeOffsetHours, Gravity); math.Abs(got-want) > 1e-12 {
 		t.Errorf("Score %v != Top/decay %v", got, want)
 	}
 }
@@ -87,13 +87,13 @@ func TestTopIgnoresAge(t *testing.T) {
 func TestTopMonotonicInPosition(t *testing.T) {
 	prev := math.Inf(1)
 	for r := 1; r <= 30; r++ {
-		sc := Top(story(time.Hour, sighting("hn", r, 30)), nil)
+		sc := Top(story(time.Hour, sighting("hn", r, 30)), nil, nil)
 		if !(sc < prev) {
 			t.Fatalf("rank %d: top %v not below %v", r, sc, prev)
 		}
 		prev = sc
 	}
-	if Top(model.Story{}, nil) != 0 {
+	if Top(model.Story{}, nil, nil) != 0 {
 		t.Error("empty story should be 0")
 	}
 }
@@ -204,7 +204,7 @@ func TestRisingOddInputs(t *testing.T) {
 	bad := func(v float64) bool { return math.IsNaN(v) || math.IsInf(v, 0) || v < 0 }
 	for i, s := range odd {
 		for name, v := range map[string]float64{
-			"Rising": Rising(s, now, nil), "Top": Top(s, nil),
+			"Rising": Rising(s, now, nil), "Top": Top(s, nil, nil),
 			"weighted": Rising(s, now, Weights{"hn": math.Inf(1), "lobsters": math.NaN()}),
 		} {
 			if bad(v) {

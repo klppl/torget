@@ -28,19 +28,19 @@ func (w Weights) Of(src string) float64 {
 
 // Top is Score without time decay:
 //
-//	boost(nSources) * Σ weight(source) * frontPage(sighting) * position(sighting)
+//	boost(nSources) * Σ weight(source) * frontPage(sighting) * value(sighting)
 //
 // It is for "top of the last 24h / 7d" views, where the caller has already
 // limited the candidates to that window, so age should not matter inside it.
 // A story with no sightings scores 0.
-func Top(s model.Story, w Weights) float64 {
+func Top(s model.Story, w Weights, v Votes) float64 {
 	var sum float64
 	for _, sg := range s.Sightings {
 		f := 1.0
 		if !sg.OnFrontPage {
 			f = OffFrontPageWeight
 		}
-		sum += w.Of(sg.Source) * f * position(sg.Rank, sg.ListSize)
+		sum += w.Of(sg.Source) * f * value(sg, v)
 	}
 	if sum == 0 {
 		return 0
@@ -51,7 +51,8 @@ func Top(s model.Story, w Weights) float64 {
 // SortTop orders stories by Top, highest first. It is stable, and ties go
 // to the newer story.
 func SortTop(stories []model.Story, w Weights) {
-	sortBy(stories, func(s model.Story) [2]float64 { return [2]float64{Top(s, w), 0} })
+	v := VotesOf(stories)
+	sortBy(stories, func(s model.Story) [2]float64 { return [2]float64{Top(s, w, v), 0} })
 }
 
 // Rising: momentum.
@@ -121,6 +122,7 @@ func Rising(s model.Story, now time.Time, w Weights) float64 {
 // Stories with no gain go last, ordered by Score. Ties go to the newer story.
 func SortRising(stories []model.Story, now time.Time, w Weights) {
 	med := medianGains(stories)
+	v := VotesOf(stories)
 	norm := func(sg model.Sighting) float64 {
 		g := cleanGain(sg.Gain)
 		if g == 0 {
@@ -129,7 +131,7 @@ func SortRising(stories []model.Story, now time.Time, w Weights) {
 		return math.Log2(1 + min(g/med[sg.Source], maxGainRatio))
 	}
 	sortBy(stories, func(s model.Story) [2]float64 {
-		return [2]float64{rising(s, now, w, norm), Score(s, now, w)}
+		return [2]float64{rising(s, now, w, norm), Score(s, now, w, v)}
 	})
 }
 

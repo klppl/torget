@@ -154,16 +154,20 @@ exponential backoff.
 
 `internal/rank`, small functions with named constants.
 
-- **Hot**: each sighting scores by its position in its source's current list
-  (#1 = 1.0), times the source `weight`, halved if it has dropped off that
-  front page; sightings are summed, multiplied by `1 + 0.5 × (sources − 1)`,
-  and divided by `(age_hours + 2)^1.5`. Points and comments are shown but not
-  used: they aren't comparable across sites.
+- **Hot**: each sighting is worth `0.4 × position + 0.6 × votes`. Position is
+  its place in its source's current list (#1 = 1.0). Votes is its points as a
+  percentile among that source's stories in the current window, so 330 points
+  on HN and 15 on tilde.news can both be top-decile; a post still on 1 point
+  (only the submitter's vote) gets 0, and a source without usable scores
+  (Feber, or fewer than 5 scored stories) counts as average (0.5). Each
+  sighting is multiplied by its source `weight` and halved if it has dropped
+  off that front page. The sum is multiplied by `1 + (sources − 1)` (×3 for
+  three sites) and divided by `(age_hours + 6)^1.2`.
 - **Top**: the same without the age term.
 - **Rising**: points gained per hour over the last ~2 h (from the score
   history), normalized within each site (`log2(1 + gain / that site's median
   gain)`), weighted, boosted for multiple sources, divided by
-  `(age_hours + 2)^0.5`.
+  `(age_hours + 6)^0.5`.
 
 Every change in a sighting's points, comments or rank is recorded
 (`sighting_history`) for Rising and the story-page sparklines, and pruned

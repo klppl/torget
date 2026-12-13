@@ -17,19 +17,31 @@ const (
 	// OffFrontPageWeight scales a sighting that is no longer on its source's
 	// front page. It was there recently, so it still counts, but less.
 	OffFrontPageWeight = 0.5
-
 	// Boost rewards a story seen on several distinct sources: the summed
-	// position score is multiplied by 1 + Boost*(nSources-1). Two sources
-	// give ×1.5, three ×2.0.
-	Boost = 0.5
-
-	// Gravity is the exponent of the time decay, as in the classic HN
-	// formula. Higher values push old stories down faster.
-	Gravity = 1.5
-
+	// sighting values are multiplied by 1 + Boost*(nSources-1). Two sources
+	// give ×2, three ×3. Being picked up independently by several
+	// communities is the strongest signal this aggregator has.
+	Boost = 1.0
+	// VoteShare is how much of a sighting's value comes from its votes
+	// (as a percentile within its own source, see Votes) rather than from
+	// its list position. The rest is position.
+	VoteShare = 0.6
+	// NeutralVotes stands in for the vote percentile when a sighting has no
+	// usable vote count (Feber, unknown scores, a source with too few
+	// samples). Average, not absent: otherwise a #1 on a chronological or
+	// tiny site would count in full and outrank well-voted stories.
+	NeutralVotes = 0.5
+	// Gravity is the exponent of the time decay. HN itself uses 1.8 on a
+	// single site; across sites and with a 24h-7d window a gentler curve
+	// keeps a well-voted story from last night above a 1-vote post from
+	// five minutes ago.
+	Gravity = 1.2
 	// AgeOffsetHours is added to the age before decay so a brand-new story
-	// does not get an infinite or wildly inflated score.
-	AgeOffsetHours = 2.0
+	// does not get a wildly inflated score just for being new. A large
+	// offset matters here because new stories have not had time to collect
+	// votes, and their position on a small site's front page is mostly
+	// freshness. Tuned on live data together with Gravity.
+	AgeOffsetHours = 6.0
 )
 
 // Score returns the hotness of s at time now. Higher is better. It never
@@ -37,22 +49,39 @@ const (
 //
 // The score is
 //
-//	boost(nSources) * Σ weight(sighting) * position(sighting)
-//	-------------------------------------------------------
-//	          (ageHours + AgeOffsetHours) ^ Gravity
+//	boost(nSources) * Σ weight(source) * frontPage(sighting) * value(sighting)
+//	-------------------------------------------------------------------------
+//	              (ageHours + AgeOffsetHours) ^ Gravity
 //
-// It is deliberately based on list positions only, not on points or comment
-// counts. Those numbers are not comparable across sources (a top HN story has
-// thousands of points, a top tilde.news story three) and some sources have
-// none at all (Feber). Each site's own ranking already folds its
-// engagement into the position, so the position is the one signal that means
-// the same thing everywhere.
-func Score(s model.Story, now time.Time, w Weights) float64 {
-	top := Top(s, w)
+// where value blends two per-source signals, both in (0, 1]:
+//
+//	value = (1-VoteShare)*position + VoteShare*votePercentile
+//
+// Raw points are not comparable across sources (a top HN story has
+// thousands, a top tilde.news story a dozen), so votes enter as a
+// percentile within the story's own source: 330 points on HN and 15 on
+// tilde.news can both be top-decile, while a 1-point post scores near zero
+// even when a small site's chronological front page lists it first. The
+// position still counts because it is what each site considers hot now.
+//
+// v holds each source's vote distribution (see VotesOf); with nil every
+// sighting gets NeutralVotes.
+func Score(s model.Story, now time.Time, w Weights, v Votes) float64 {
+	top := Top(s, w, v)
 	if top == 0 {
 		return 0
 	}
 	return top / math.Pow(ageHours(s, now)+AgeOffsetHours, Gravity)
+}
+
+// value is one sighting's contribution before weight and front-page factor.
+func value(sg model.Sighting, v Votes) float64 {
+	pos := position(sg.Rank, sg.ListSize)
+	pct, ok := v.percentile(sg.Source, sg.Score)
+	if !ok {
+		pct = NeutralVotes
+	}
+	return (1-VoteShare)*pos + VoteShare*pct
 }
 
 // ageHours is the age of s at now in hours, never negative: future
@@ -104,10 +133,12 @@ func storyTime(s model.Story) time.Time {
 	return s.FirstSeen
 }
 
-// Sort orders stories by Score, highest first. It is stable, and ties go to
-// the newer story.
+// Sort orders stories by Score, highest first, taking each source's vote
+// distribution from the list itself. It is stable, and ties go to the newer
+// story.
 func Sort(stories []model.Story, now time.Time, w Weights) {
-	sortBy(stories, func(s model.Story) [2]float64 { return [2]float64{Score(s, now, w), 0} })
+	v := VotesOf(stories)
+	sortBy(stories, func(s model.Story) [2]float64 { return [2]float64{Score(s, now, w, v), 0} })
 }
 
 // sortBy sorts stories stably by key, highest first, comparing the key's
