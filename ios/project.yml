@@ -1,0 +1,71 @@
+name: Torget
+options:
+  bundleIdPrefix: se.klippel
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: PGX5N2V7WQ
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+targets:
+  Torget:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: se.klippel.torget
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1,2"
+      configs:
+        # Debug talks to a server on this Mac (`./torget`, port 8080).
+        Debug: { TORGET_API_URL: "http://localhost:8080" }
+        Release: { TORGET_API_URL: "https://torget.geek.nu" }
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Torget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        TorgetAPIURL: $(TORGET_API_URL)
+
+  TorgetTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Torget
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: se.klippel.torget.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  Torget:
+    build:
+      targets:
+        Torget: all
+        TorgetTests: [test]
+    test:
+      targets: [TorgetTests]

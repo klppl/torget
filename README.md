@@ -88,7 +88,7 @@ options are one entry in `prefDefs` (`internal/web/prefs.go`) plus a
 
 ## JSON API
 
-Read-only, no authentication, no cookies. Made for the iOS app. Feber is never
+Read-only, no authentication, no cookies. Made for the [iOS app](ios/README.md). Feber is never
 included: it is left out before ranking, so it affects neither order nor
 cross-posting.
 
