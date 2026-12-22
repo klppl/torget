@@ -6,7 +6,7 @@ struct StoryList: Decodable, Sendable {
 
 /// One deduplicated story. `key` and the sightings' `history` are only there
 /// when it was fetched on its own.
-struct Story: Decodable, Sendable, Hashable, Identifiable {
+struct Story: Codable, Sendable, Hashable, Identifiable {
     let id: Int64
     let title: String
     let url: String
@@ -21,7 +21,7 @@ struct Story: Decodable, Sendable, Hashable, Identifiable {
 }
 
 /// One appearance of a story on one site. Missing numbers are unknown.
-struct Sighting: Decodable, Sendable, Hashable {
+struct Sighting: Codable, Sendable, Hashable {
     let source: String
     let url: String
     let points: Int?
@@ -35,7 +35,7 @@ struct Sighting: Decodable, Sendable, Hashable {
     var link: URL? { URL(webString: url) }
 }
 
-struct HistoryPoint: Decodable, Sendable, Hashable {
+struct HistoryPoint: Codable, Sendable, Hashable {
     let at: Date
     let points: Int?
     let comments: Int?
@@ -46,7 +46,7 @@ struct SourceList: Decodable, Sendable {
     let sources: [Source]
 }
 
-struct Source: Decodable, Sendable, Hashable {
+struct Source: Codable, Sendable, Hashable {
     let name: String
     let label: String
     let short: String

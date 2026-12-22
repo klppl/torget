@@ -5,6 +5,7 @@ struct TorgetApp: App {
     @State private var sources = SourceCatalog()
     @State private var hidden = HiddenSources()
     @State private var visit = Visit()
+    @State private var read = ReadStories()
     @Environment(\.scenePhase) private var scenePhase
     private let api = APIClient.live
 
@@ -23,6 +24,7 @@ struct TorgetApp: App {
             .environment(sources)
             .environment(hidden)
             .environment(visit)
+            .environment(read)
             .onChange(of: scenePhase, initial: true) {
                 switch scenePhase {
                 case .active: visit.resume()

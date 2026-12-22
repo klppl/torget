@@ -9,13 +9,21 @@ struct FeedView: View {
     @Environment(HiddenSources.self) private var hidden
     @Environment(SourceCatalog.self) private var sources
     @Environment(Visit.self) private var visit
+    @Environment(ReadStories.self) private var read
     @Environment(\.scenePhase) private var scenePhase
 
     init(feed: Feed, api: APIClient) {
         self.feed = feed
         self.api = api
         _window = State(initialValue: feed.defaultWindow)
-        _loader = State(initialValue: StoryLoader { try await api.stories(feed, $0) })
+        let cache = DiskCache.shared
+        _loader = State(initialValue: StoryLoader { request in
+            let stories = try await api.stories(feed, request)
+            await cache.save(stories, for: feed, request)
+            return stories
+        } restore: { request in
+            await cache.stories(for: feed, request).map { ($0.stories, $0.savedAt) }
+        })
     }
 
     private var request: FeedRequest { FeedRequest(window: window, hidden: hidden.names) }
@@ -25,11 +33,9 @@ struct FeedView: View {
             List {
                 if let stories = loader.stories {
                     if let message = loader.errorMessage {
-                        Label(message, systemImage: "exclamationmark.triangle")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        LoadProblemRow(message: message, loadedAt: loader.loadedAt)
                     }
-                    NewStoriesRow(count: stories.count(where: visit.isNew))
+                    NewStoriesRow(count: stories.count { visit.isNew($0) && !read.contains($0) })
                     ForEach(stories) { StoryRow(story: $0, actions: actions) }
                 }
             }

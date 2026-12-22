@@ -9,7 +9,7 @@ struct SourceBadge: View {
     @ScaledMetric(relativeTo: .caption) private var bar = 3
 
     var body: some View {
-        HStack(spacing: 5) {
+        FlowLayout(spacing: 5) { // wraps between the numbers at large text sizes
             Text(sources.short(sighting.source)).fontWeight(.semibold)
             if let points = sighting.points { Text("\(points)p") }
             if let comments = sighting.comments { Text("\(comments)c") }

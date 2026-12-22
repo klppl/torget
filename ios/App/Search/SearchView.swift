@@ -19,12 +19,19 @@ struct SearchView: View {
 
     var body: some View {
         StoryStack(api: api) { actions in
-            List(loader.stories ?? []) { StoryRow(story: $0, actions: actions) }
-                .listStyle(.plain)
-                .overlay { placeholder }
-                .navigationTitle("Search")
-                .toolbar { SourcesMenu() }
-                .searchable(text: $text, prompt: "Titles and sites")
+            List {
+                if let stories = loader.stories {
+                    if let message = loader.errorMessage {
+                        LoadProblemRow(message: message, loadedAt: loader.loadedAt)
+                    }
+                    ForEach(stories) { StoryRow(story: $0, actions: actions) }
+                }
+            }
+            .listStyle(.plain)
+            .overlay { placeholder }
+            .navigationTitle("Search")
+            .toolbar { SourcesMenu() }
+            .searchable(text: $text, prompt: "Titles and sites")
         }
         .task { await sources.loadIfNeeded(from: api) }
         .task(id: request) {

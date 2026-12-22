@@ -2,7 +2,9 @@
 
 A SwiftUI client for Torget's [JSON API](../README.md#json-api): the Hot, Rising,
 New and Top lists, search, and a story page with every discussion and its
-history. Hidden sites and the last visit are stored on the device.
+history. Hidden sites, read stories, the last visit and the
+last copy of each list (shown when the server can't be reached) are stored on
+the device.
 iOS 26 or later, no third-party packages.
 
 ```sh

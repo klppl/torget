@@ -50,4 +50,31 @@ import Testing
         hidden[shows: "tildes"] = true
         #expect(HiddenSources(defaults: defaults).names == ["hn"])
     }
+
+    @Test func readStoriesAreRememberedAndCapped() {
+        let read = ReadStories(defaults: defaults)
+        for id in 0...Int64(ReadStories.limit) { read.insert(.sample(id)) }
+        read.insert(.sample(5))
+        read.remove(.sample(6))
+        let relaunched = ReadStories(defaults: defaults)
+        #expect(!relaunched.contains(.sample(0))) // the oldest was dropped
+        #expect(relaunched.contains(.sample(5)))
+        #expect(!relaunched.contains(.sample(6)))
+        #expect(relaunched.contains(.sample(Int64(ReadStories.limit))))
+    }
+
+    @Test func cacheReturnsOnlyTheSameList() async throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let request = FeedRequest(window: .week, hidden: ["hn"])
+        await DiskCache(directory: directory).save([.sample(1, firstSeen: start)], for: .hot, request, now: start)
+
+        let cache = DiskCache(directory: directory)
+        let saved = try #require(await cache.stories(for: .hot, request))
+        #expect(saved.stories == [.sample(1, firstSeen: start)])
+        #expect(saved.savedAt == start)
+        #expect(await cache.stories(for: .hot, FeedRequest(window: .week))?.savedAt == nil)
+        #expect(await cache.stories(for: .hot, FeedRequest(window: .day, hidden: ["hn"]))?.savedAt == nil)
+        #expect(await cache.stories(for: .top, request)?.savedAt == nil)
+    }
 }

@@ -8,17 +8,19 @@ struct StoryRow: View {
 
     @Environment(SourceCatalog.self) private var sources
     @Environment(Visit.self) private var visit
+    @Environment(ReadStories.self) private var read
 
     var body: some View {
+        let isRead = read.contains(story)
         HStack(alignment: .top, spacing: 4) {
             Button {
-                if let link = story.link { actions.open(link) }
+                if let link = story.link { actions.open(story, link) }
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(story.title)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(.primary)
-                    StoryMeta(story: story, isNew: visit.isNew(story))
+                        .font(.body.weight(isRead ? .regular : .medium))
+                        .foregroundStyle(isRead ? .secondary : .primary)
+                    StoryMeta(story: story, isNew: !isRead && visit.isNew(story))
                     FlowLayout(spacing: 6) {
                         ForEach(story.sightings, id: \.self) { SourceBadge(sighting: $0) }
                     }
@@ -26,6 +28,7 @@ struct StoryRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
             }
+            .accessibilityValue(isRead ? "Read" : "")
             .accessibilityHint("Opens the article")
 
             Button("Details and discussions", systemImage: "info.circle") { actions.showDetails(story) }
@@ -38,8 +41,13 @@ struct StoryRow: View {
         .contextMenu {
             ForEach(story.sightings, id: \.self) { sighting in
                 if let link = sighting.link {
-                    Button("Discussion on \(sources.label(sighting.source))", systemImage: "bubble.left") { actions.open(link) }
+                    Button("Discussion on \(sources.label(sighting.source))", systemImage: "bubble.left") { actions.open(story, link) }
                 }
+            }
+            if isRead {
+                Button("Mark as unread", systemImage: "circle") { read.remove(story) }
+            } else {
+                Button("Mark as read", systemImage: "checkmark.circle") { read.insert(story) }
             }
             if let link = story.link { ShareLink(item: link) }
         }

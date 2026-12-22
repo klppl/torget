@@ -2,7 +2,8 @@ import SwiftUI
 
 /// What a story row can do.
 struct StoryActions {
-    let open: (URL) -> Void
+    /// Opens the article or one of the discussions.
+    let open: (Story, URL) -> Void
     let showDetails: (Story) -> Void
 }
 
@@ -13,12 +14,13 @@ struct StoryStack<Content: View>: View {
 
     @State private var path: [Story] = []
     @State private var page: WebPage?
+    @Environment(ReadStories.self) private var read
 
     var body: some View {
         NavigationStack(path: $path) {
             content(StoryActions(open: open) { path.append($0) })
                 .navigationDestination(for: Story.self) { story in
-                    StoryDetailView(story: story, api: api, open: open)
+                    StoryDetailView(story: story, api: api) { open(story, $0) }
                 }
         }
         .fullScreenCover(item: $page) { page in
@@ -26,5 +28,10 @@ struct StoryStack<Content: View>: View {
         }
     }
 
-    private func open(_ url: URL) { page = WebPage(url: url) }
+    /// Opening the article marks the story as read; a discussion does not,
+    /// unless it is all there is.
+    private func open(_ story: Story, _ url: URL) {
+        if url == story.link { read.insert(story) }
+        page = WebPage(url: url)
+    }
 }

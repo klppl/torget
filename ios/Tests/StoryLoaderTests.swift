@@ -47,6 +47,30 @@ import Testing
         #expect(loader.errorMessage == nil)
     }
 
+    @Test func savedCopyIsUsedUntilTheServerAnswers() async {
+        let server = server, saved = start - 9000
+        let loader = StoryLoader<String> { _ in
+            try await MainActor.run { try server.result.get() }
+        } restore: { request in
+            request == "a" ? ([.sample(7)], saved) : nil
+        }
+        server.result = .failure(APIError.offline)
+        await loader.loadIfNeeded("a", now: start)
+        #expect(loader.stories?.map(\.id) == [7])
+        #expect(loader.loadedAt == saved)
+        #expect(loader.errorMessage != nil)
+
+        await loader.loadIfNeeded("b", now: start) // nothing saved for this one
+        #expect(loader.stories == nil)
+
+        await loader.loadIfNeeded("a", now: start)
+        server.result = .success([.sample(8)])
+        await loader.loadIfNeeded("a", now: start) // retries at once, however fresh the copy
+        #expect(loader.stories?.map(\.id) == [8])
+        #expect(loader.loadedAt == start)
+        #expect(loader.errorMessage == nil)
+    }
+
     @Test func newRequestDoesNotShowOldStories() async {
         let loader = makeLoader()
         server.result = .success([.sample(1)])

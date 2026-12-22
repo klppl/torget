@@ -17,8 +17,7 @@ struct NewStoriesRow: View {
     }
 
     private func summary(_ mark: Date) -> some View {
-        let today = Calendar.current.isDateInToday(mark)
-        return Text("\(count) new since \(mark.formatted(date: today ? .omitted : .abbreviated, time: .shortened))")
+        Text("\(count) new since \(mark.shortStamp)")
             .foregroundStyle(.secondary)
     }
 
