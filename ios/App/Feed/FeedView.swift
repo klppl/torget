@@ -4,65 +4,68 @@ struct FeedView: View {
     let feed: Feed
     let api: APIClient
 
-    @State private var model: FeedModel
-    @State private var path: [Story] = []
-    @State private var page: WebPage?
+    @State private var loader: StoryLoader<FeedRequest>
+    @State private var window: TimeWindow
+    @Environment(HiddenSources.self) private var hidden
+    @Environment(SourceCatalog.self) private var sources
+    @Environment(Visit.self) private var visit
     @Environment(\.scenePhase) private var scenePhase
 
     init(feed: Feed, api: APIClient) {
         self.feed = feed
         self.api = api
-        _model = State(initialValue: FeedModel(window: feed.defaultWindow) { window in
-            try await api.stories(feed, window: window)
-        })
+        _window = State(initialValue: feed.defaultWindow)
+        _loader = State(initialValue: StoryLoader { try await api.stories(feed, $0) })
     }
 
+    private var request: FeedRequest { FeedRequest(window: window, hidden: hidden.names) }
+
     var body: some View {
-        NavigationStack(path: $path) {
+        StoryStack(api: api) { actions in
             List {
-                if let stories = model.stories {
-                    if let message = model.errorMessage {
+                if let stories = loader.stories {
+                    if let message = loader.errorMessage {
                         Label(message, systemImage: "exclamationmark.triangle")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(stories) { story in
-                        StoryRow(story: story, open: open) { path.append(story) }
-                    }
+                    NewStoriesRow(count: stories.count(where: visit.isNew))
+                    ForEach(stories) { StoryRow(story: $0, actions: actions) }
                 }
             }
             .listStyle(.plain)
             .overlay { placeholder }
-            .refreshable { await model.reload() }
+            .refreshable {
+                await sources.loadIfNeeded(from: api)
+                await loader.reload(request)
+            }
             .navigationTitle(feed.title)
-            .toolbar { windowMenu }
-            .navigationDestination(for: Story.self) { story in
-                StoryDetailView(story: story, api: api, open: open)
+            .toolbar {
+                SourcesMenu()
+                windowMenu
             }
         }
-        .task(id: model.window) { await model.loadIfNeeded() }
+        .task { await sources.loadIfNeeded(from: api) }
+        .task(id: request) { await loader.loadIfNeeded(request) }
         .onChange(of: scenePhase) {
-            if scenePhase == .active { Task { await model.loadIfNeeded() } }
-        }
-        .fullScreenCover(item: $page) { page in
-            SafariView(url: page.url).ignoresSafeArea()
+            if scenePhase == .active { Task { await loader.loadIfNeeded(request) } }
         }
     }
 
     @ViewBuilder private var placeholder: some View {
-        if let stories = model.stories {
+        if let stories = loader.stories {
             if stories.isEmpty {
-                ContentUnavailableView("No stories", systemImage: feed.symbol,
-                                       description: Text("Nothing was posted in this period. Try a longer one."))
+                if hidden.hidesAll(of: sources) {
+                    AllSitesHidden()
+                } else {
+                    ContentUnavailableView("No stories", systemImage: feed.symbol,
+                                           description: Text("Nothing was posted in this period. Try a longer one."))
+                }
             }
-        } else if let message = model.errorMessage {
-            ContentUnavailableView {
-                Label("Couldn’t load stories", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(message)
-            } actions: {
-                Button("Try again") { Task { await model.reload() } }
-                    .buttonStyle(.borderedProminent)
+        } else if let message = loader.errorMessage {
+            LoadFailed(message: message) {
+                await sources.loadIfNeeded(from: api)
+                await loader.reload(request)
             }
         } else {
             ProgressView()
@@ -71,15 +74,13 @@ struct FeedView: View {
 
     private var windowMenu: some View {
         Menu {
-            Picker("Time period", selection: $model.window) {
+            Picker("Time period", selection: $window) {
                 ForEach(TimeWindow.allCases) { Text($0.title).tag($0) }
             }
         } label: {
-            Text(model.window.rawValue)
+            Text(window.rawValue)
         }
         .accessibilityLabel("Time period")
-        .accessibilityValue(model.window.title)
+        .accessibilityValue(window.title)
     }
-
-    private func open(_ url: URL) { page = WebPage(url: url) }
 }

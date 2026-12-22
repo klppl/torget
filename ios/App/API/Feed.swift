@@ -25,6 +25,17 @@ enum Feed: String, CaseIterable, Identifiable, Sendable {
     var defaultWindow: TimeWindow { self == .top ? .day : .twoDays }
 }
 
+/// What a list shows. `hidden` are source names.
+struct FeedRequest: Equatable, Sendable {
+    var window: TimeWindow
+    var hidden: Set<String> = []
+}
+
+struct SearchRequest: Equatable, Sendable {
+    var text: String
+    var hidden: Set<String> = []
+}
+
 /// How far back a list looks, named as in the API's `t` parameter.
 enum TimeWindow: String, CaseIterable, Identifiable, Sendable {
     case day = "24h"

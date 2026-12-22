@@ -3,6 +3,9 @@ import SwiftUI
 @main
 struct TorgetApp: App {
     @State private var sources = SourceCatalog()
+    @State private var hidden = HiddenSources()
+    @State private var visit = Visit()
+    @Environment(\.scenePhase) private var scenePhase
     private let api = APIClient.live
 
     var body: some Scene {
@@ -13,9 +16,20 @@ struct TorgetApp: App {
                         FeedView(feed: feed, api: api)
                     }
                 }
+                Tab(role: .search) {
+                    SearchView(api: api)
+                }
             }
             .environment(sources)
-            .task { await sources.load(from: api) }
+            .environment(hidden)
+            .environment(visit)
+            .onChange(of: scenePhase, initial: true) {
+                switch scenePhase {
+                case .active: visit.resume()
+                case .background: visit.pause()
+                default: break
+                }
+            }
         }
     }
 }

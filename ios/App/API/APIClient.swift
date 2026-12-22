@@ -18,11 +18,18 @@ struct APIClient: Sendable {
         return APIClient(baseURL: url)
     }
 
-    func stories(_ feed: Feed, window: TimeWindow) async throws -> [Story] {
+    func stories(_ feed: Feed, _ request: FeedRequest) async throws -> [Story] {
         let list: StoryList = try await get("stories", query: [
             URLQueryItem(name: "view", value: feed.rawValue),
-            URLQueryItem(name: "t", value: window.rawValue),
-        ])
+            URLQueryItem(name: "t", value: request.window.rawValue),
+        ] + hide(request.hidden))
+        return list.stories
+    }
+
+    func search(_ request: SearchRequest) async throws -> [Story] {
+        let list: StoryList = try await get("search", query: [
+            URLQueryItem(name: "q", value: request.text),
+        ] + hide(request.hidden))
         return list.stories
     }
 
@@ -35,8 +42,19 @@ struct APIClient: Sendable {
         return list.sources
     }
 
+    private func hide(_ names: Set<String>) -> [URLQueryItem] {
+        names.isEmpty ? [] : [URLQueryItem(name: "hide", value: names.sorted().joined(separator: ","))]
+    }
+
     private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
-        var request = URLRequest(url: baseURL.appending(path: "api/v1/\(path)").appending(queryItems: query))
+        var url = baseURL.appending(path: "api/v1/\(path)").appending(queryItems: query)
+        // URLComponents leaves "+" alone, but the server reads it as a space.
+        if let encoded = url.query(percentEncoded: true)?.replacing("+", with: "%2B"),
+           var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            parts.percentEncodedQuery = encoded
+            url = parts.url ?? url
+        }
+        var request = URLRequest(url: url)
         request.timeoutInterval = 20
         let data: Data, response: URLResponse
         do {

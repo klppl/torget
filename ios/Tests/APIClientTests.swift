@@ -41,7 +41,7 @@ final class StubProtocol: URLProtocol {
             "list_size":30,"on_front_page":true,"gain_per_hour":12.5,
             "first_seen":"2026-12-12T10:00:00Z","last_seen":"2026-12-12T11:50:00Z"}]}]}
             """) }
-        let stories = try await api.stories(.rising, window: .week)
+        let stories = try await api.stories(.rising, FeedRequest(window: .week))
         #expect(requested?.absoluteString == "https://torget.test/api/v1/stories?view=rising&t=7d")
         let story = try #require(stories.first)
         #expect(story.postedAt == Date(timeIntervalSince1970: 1_797_066_000))
@@ -51,6 +51,13 @@ final class StubProtocol: URLProtocol {
         #expect(story.sightings[0].comments == nil)
         #expect(story.sightings[0].onFrontPage)
         #expect(story.sightings[0].history == nil)
+    }
+
+    @Test func sendsSearchTextAndHiddenSites() async throws {
+        nonisolated(unsafe) var requested: URL?
+        StubProtocol.respond = { requested = $0.url; return (200, #"{"stories":[]}"#) }
+        _ = try await api.search(SearchRequest(text: "c++ & å", hidden: ["tildes", "hn"]))
+        #expect(requested?.absoluteString == "https://torget.test/api/v1/search?q=c%2B%2B%20%26%20%C3%A5&hide=hn,tildes")
     }
 
     @Test func decodesDetailHistory() async throws {

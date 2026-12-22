@@ -1,7 +1,8 @@
 # Torget for iOS
 
 A SwiftUI client for Torget's [JSON API](../README.md#json-api): the Hot, Rising,
-New and Top lists, and a story page with every discussion and its history.
+New and Top lists, search, and a story page with every discussion and its
+history. Hidden sites and the last visit are stored on the device.
 iOS 26 or later, no third-party packages.
 
 ```sh
