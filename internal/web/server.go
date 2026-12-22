@@ -1,5 +1,5 @@
-// Package web serves Torget's server-rendered pages, the Atom feed and the
-// health endpoint. Pages are plain HTML with no JavaScript; rendered bytes
+// Package web serves Torget's server-rendered pages, the Atom feed, the JSON
+// API and the health endpoint. Pages are plain HTML with no JavaScript; rendered bytes
 // are cached in memory until the scheduler calls Invalidate.
 package web
 
@@ -178,6 +178,10 @@ func New(store Store, opts Options) (*Server, error) {
 	mux.HandleFunc("GET /search", s.page(viewSearch))
 	mux.HandleFunc("GET /feed.xml", s.page(viewFeed))
 	mux.HandleFunc("GET /s/{id}", s.storyPage)
+	mux.HandleFunc("GET /api/v1/sources", s.apiSources)
+	mux.HandleFunc("GET /api/v1/stories", s.apiStories)
+	mux.HandleFunc("GET /api/v1/stories/{id}", s.apiStory)
+	mux.HandleFunc("GET /api/v1/search", s.apiSearch)
 	mux.HandleFunc("GET "+visitResetPath, s.resetVisit)
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET "+prefsPath, s.setDisplay)
@@ -283,28 +287,40 @@ func (s *Server) page(view string) http.HandlerFunc {
 // serve answers from the page cache, rendering and storing on a miss.
 // A render error of model.ErrNotFound becomes the 404 page.
 func (s *Server) serve(w http.ResponseWriter, r *http.Request, key string, render func() (*cacheEntry, error)) {
-	gen := s.cache.generation()
-	e, ok := s.cache.get(key, s.now())
-	if !ok {
-		var err error
-		e, err = render()
-		if errors.Is(err, model.ErrNotFound) {
-			s.notFound(w, r)
-			return
-		}
-		if err != nil {
-			s.log.Error("web: render", "key", key, "err", err)
-			http.Error(w, "Could not load stories. Try again shortly.", http.StatusInternalServerError)
-			return
-		}
-		s.cache.put(key, e, gen, s.now())
+	e, err := s.cached(key, render)
+	if errors.Is(err, model.ErrNotFound) {
+		s.notFound(w, r)
+		return
 	}
+	if err != nil {
+		s.log.Error("web: render", "key", key, "err", err)
+		http.Error(w, "Could not load stories. Try again shortly.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Vary", "Cookie")
+	writeEntry(w, r, e)
+}
 
+// cached returns the entry for key, rendering and storing it on a miss.
+func (s *Server) cached(key string, render func() (*cacheEntry, error)) (*cacheEntry, error) {
+	gen := s.cache.generation()
+	if e, ok := s.cache.get(key, s.now()); ok {
+		return e, nil
+	}
+	e, err := render()
+	if err != nil {
+		return nil, err
+	}
+	s.cache.put(key, e, gen, s.now())
+	return e, nil
+}
+
+// writeEntry sends e, or 304 when the client already has it.
+func writeEntry(w http.ResponseWriter, r *http.Request, e *cacheEntry) {
 	h := w.Header()
 	h.Set("Content-Type", e.ctype)
 	h.Set("Cache-Control", "no-cache")
 	h.Set("ETag", e.etag)
-	h.Set("Vary", "Cookie")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	if strings.HasPrefix(e.ctype, "text/html") {
@@ -320,28 +336,30 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, key string, rende
 // render builds the bytes for one list view, search or the feed.
 func (s *Server) render(r *http.Request, rq request) (*cacheEntry, error) {
 	now := s.now()
-	var (
-		stories   []model.Story
-		allHidden bool
-		err       error
-	)
+	stories, allHidden, err := s.list(r, rq, now)
+	if err != nil {
+		return nil, err
+	}
+	if rq.view == viewFeed {
+		var buf bytes.Buffer
+		if err := s.writeFeed(&buf, stories, rq, now); err != nil {
+			return nil, err
+		}
+		return entry(buf.Bytes(), "application/atom+xml; charset=utf-8"), nil
+	}
+	return s.html(s.pageData(rq, stories, allHidden, now))
+}
+
+// list selects the stories of one list view, search or the feed: filtered,
+// ordered and cut to the view's limit.
+func (s *Server) list(r *http.Request, rq request, now time.Time) (stories []model.Story, allHidden bool, err error) {
 	if rq.view == viewSearch {
 		stories, allHidden, err = s.searchResults(r, rq)
 	} else {
 		stories, allHidden, err = s.candidates(r, now.Add(-rq.win.d), rq.hidden)
 	}
 	if err != nil {
-		return nil, err
-	}
-
-	if rq.view == viewFeed {
-		s.sorters[viewHot](stories, now)
-		stories = stories[:min(len(stories), feedLimit)]
-		var buf bytes.Buffer
-		if err := s.writeFeed(&buf, stories, rq, now); err != nil {
-			return nil, err
-		}
-		return entry(buf.Bytes(), "application/atom+xml; charset=utf-8"), nil
+		return nil, false, err
 	}
 
 	switch rq.prefs["show"] {
@@ -350,7 +368,11 @@ func (s *Server) render(r *http.Request, rq request) (*cacheEntry, error) {
 	case "links":
 		stories = slices.DeleteFunc(stories, func(st model.Story) bool { return st.SelfPost })
 	}
-	if sorter := s.sorters[rq.view]; sorter != nil {
+	order := rq.view
+	if order == viewFeed {
+		order = viewHot
+	}
+	if sorter := s.sorters[order]; sorter != nil {
 		sorter(stories, now)
 	}
 	limit := len(stories)
@@ -363,9 +385,10 @@ func (s *Server) render(r *http.Request, rq request) (*cacheEntry, error) {
 		limit = topLimit
 	case viewNew:
 		limit = newLimit
+	case viewFeed:
+		limit = feedLimit
 	}
-	stories = stories[:min(len(stories), limit)]
-	return s.html(s.pageData(rq, stories, allHidden, now))
+	return stories[:min(len(stories), limit)], allHidden, nil
 }
 
 // html executes the page template.
@@ -425,6 +448,15 @@ func storyTime(s model.Story) time.Time {
 		return s.PostedAt
 	}
 	return s.FirstSeen
+}
+
+// storyLink is where the title points: the article, or the first discussion
+// when there is none.
+func storyLink(st model.Story) string {
+	if st.URL == "" && len(st.Sightings) > 0 {
+		return st.Sightings[0].DiscussionURL
+	}
+	return st.URL
 }
 
 // etagMatch reports whether an If-None-Match header value matches etag.

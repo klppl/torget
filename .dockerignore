@@ -1,6 +1,7 @@
 .git
 torget
 salla
+ios
 *.db
 *.db-wal
 *.db-shm

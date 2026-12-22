@@ -63,6 +63,7 @@ tests).
 | `/search?q=` | Full-text search over titles and domains, all retained days (plain words, prefix match on the last word, diacritics ignored) |
 | `/s/{id}` | Story page: every sighting with points, comments, rank, gain/hour and sparklines of score and rank over time, plus the merge key. Linked from each story's age |
 | `/feed.xml` | Atom feed of the hot list (top 50); takes `?t=` and `?hide=` |
+| `/api/v1/…` | JSON API, see below |
 | `/healthz` | JSON health: database and per-source last success / failures; 503 if the DB is down |
 
 List views take a time window, `?t=24h`, `48h` or `7d` (default 48h; Top 24h),
@@ -84,6 +85,24 @@ badges (full / labels / dots), story numbers, and Show: all /
 cross-posted only / links only (hides self-posts). New
 options are one entry in `prefDefs` (`internal/web/prefs.go`) plus a
 `.<key>-<value>` rule in `style.css`.
+
+## JSON API
+
+Read-only, no authentication, no cookies. Made for the iOS app. Feber is never
+included: it is left out before ranking, so it affects neither order nor
+cross-posting.
+
+| Path | Returns |
+|---|---|
+| `/api/v1/sources` | `{"sources": [{name, label, short}]}` |
+| `/api/v1/stories` | `{"stories": […]}` in ranked order. `view=hot\|rising\|new\|top` (default hot), `t=24h\|48h\|7d`, `show=all\|multi\|links`, `hide=hn,tildes` |
+| `/api/v1/search?q=` | `{"stories": […]}`, best match first; takes `show` and `hide` |
+| `/api/v1/stories/{id}` | One story, with its `key` and up to 120 `history` points per sighting, oldest first |
+
+Unknown numbers and times are `null`; times are RFC 3339 UTC in whole seconds.
+Errors are `{"error": "…"}`: 400 for an invalid `view`, `t` or `show`, 404 for
+an unknown story. Unknown names in `hide` are ignored. Responses carry an
+`ETag` for conditional requests.
 
 ## Configuration
 
@@ -183,7 +202,7 @@ internal/canon     URL canonicalization and title similarity
 internal/store     SQLite schema (embedded migrations), grouping, history, FTS5 search, pruning
 internal/fetch     HTTP client, scheduler with backoff, pruner
 internal/rank      Hot / Top / Rising scores
-internal/web       handlers, templates, CSS, Atom feed, display prefs, visits, page cache
+internal/web       handlers, templates, CSS, Atom feed, JSON API, display prefs, visits, page cache
 ```
 
 The rendered pages are cached in memory and invalidated after every fetch.

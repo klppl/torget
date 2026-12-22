@@ -93,11 +93,7 @@ func (s *Server) writeFeed(w io.Writer, stories []model.Story, rq request, now t
 		if t := storyTime(st); !t.IsZero() {
 			e.Published = atomTime(t)
 		}
-		link := st.URL
-		if link == "" && len(st.Sightings) > 0 {
-			link = st.Sightings[0].DiscussionURL
-		}
-		if link != "" {
+		if link := storyLink(st); link != "" {
 			e.Links = []atomLink{{Href: link, Rel: "alternate"}}
 		}
 		if s.base != "" && st.ID > 0 {

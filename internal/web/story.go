@@ -109,7 +109,7 @@ func (s *Server) storyView(st model.Story, hist map[int64][]model.Point, now tim
 	v := &storyView{
 		ID:        st.ID,
 		Title:     st.Title,
-		URL:       st.URL,
+		URL:       storyLink(st),
 		Key:       st.Key,
 		SelfPost:  st.SelfPost,
 		Posted:    newTimeView(storyTime(st), now),
@@ -117,9 +117,6 @@ func (s *Server) storyView(st model.Story, hist map[int64][]model.Point, now tim
 	}
 	if !st.SelfPost {
 		v.Domain = canon.DisplayDomain(st.Domain)
-	}
-	if v.URL == "" && len(st.Sightings) > 0 {
-		v.URL = st.Sightings[0].DiscussionURL
 	}
 	for _, sg := range s.orderSightings(st.Sightings) {
 		si, ok := s.byName[sg.Source]
@@ -164,6 +161,19 @@ func (s *Server) storyView(st model.Story, hist map[int64][]model.Point, now tim
 	return v
 }
 
+// thin cuts in to sparkMax elements: the first, the last and evenly spaced
+// ones between.
+func thin[T any](in []T) []T {
+	if len(in) <= sparkMax {
+		return in
+	}
+	out := make([]T, 0, sparkMax)
+	for i := range sparkMax {
+		out = append(out, in[i*(len(in)-1)/(sparkMax-1)])
+	}
+	return out
+}
+
 // sparkline returns the points attribute of an SVG polyline of value over
 // time, scaled to sparkW×sparkH with higher values higher up; "" when fewer
 // than two points have a value. pts are oldest first.
@@ -181,13 +191,7 @@ func sparkline(pts []model.Point, value func(model.Point) (float64, bool)) strin
 	if len(in) < 2 {
 		return ""
 	}
-	if len(in) > sparkMax { // keep the first, the last and evenly spaced ones between
-		thin := make([]xy, 0, sparkMax)
-		for i := range sparkMax {
-			thin = append(thin, in[i*(len(in)-1)/(sparkMax-1)])
-		}
-		in = thin
-	}
+	in = thin(in)
 	t0, t1 := in[0].t, in[len(in)-1].t
 	lo, hi := in[0].v, in[0].v
 	for _, p := range in {

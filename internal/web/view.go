@@ -174,7 +174,7 @@ func (s *Server) row(st model.Story, now time.Time) storyRow {
 	r := storyRow{
 		ID:       st.ID,
 		Title:    st.Title,
-		URL:      st.URL,
+		URL:      storyLink(st),
 		Domain:   canon.DisplayDomain(st.Domain),
 		Datetime: t.UTC().Format(time.RFC3339),
 		Full:     t.UTC().Format("2006-01-02 15:04 UTC"),
@@ -182,9 +182,6 @@ func (s *Server) row(st model.Story, now time.Time) storyRow {
 	}
 	if st.SelfPost {
 		r.Domain = ""
-	}
-	if r.URL == "" && len(st.Sightings) > 0 {
-		r.URL = st.Sightings[0].DiscussionURL
 	}
 	if t.IsZero() {
 		r.Datetime, r.Full, r.Age = "", "", ""
