@@ -6,6 +6,7 @@ struct TorgetApp: App {
     @State private var hidden = HiddenSources()
     @State private var visit = Visit()
     @State private var read = ReadStories()
+    @State private var settings = ReadingSettings()
     @Environment(\.scenePhase) private var scenePhase
     private let api = APIClient.live
 
@@ -14,7 +15,7 @@ struct TorgetApp: App {
             TabView {
                 ForEach(Feed.allCases) { feed in
                     Tab(feed.title, systemImage: feed.symbol) {
-                        FeedView(feed: feed, api: api)
+                        FeedView(feed: feed, api: api, filter: ReadFilter(read: read, visit: visit, settings: settings))
                     }
                 }
                 Tab(role: .search) {
@@ -25,6 +26,7 @@ struct TorgetApp: App {
             .environment(hidden)
             .environment(visit)
             .environment(read)
+            .environment(settings)
             .onChange(of: scenePhase, initial: true) {
                 switch scenePhase {
                 case .active: visit.resume()

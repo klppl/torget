@@ -63,6 +63,49 @@ import Testing
         #expect(relaunched.contains(.sample(Int64(ReadStories.limit))))
     }
 
+    @Test func markingManyStoriesSavesOnce() {
+        let counting = CountingDefaults(suiteName: "test-\(UUID().uuidString)")!
+        let read = ReadStories(defaults: counting)
+        let stories = (1...50).map { Story.sample($0) }
+        read.insert(stories)
+        #expect(counting.writes == 1)
+        read.insert(stories) // nothing new to save
+        #expect(counting.writes == 1)
+        let relaunched = ReadStories(defaults: counting)
+        #expect(stories.allSatisfy(relaunched.contains))
+    }
+
+    @Test func undoBringsBackWhatTheLimitDropped() {
+        let read = ReadStories(defaults: defaults)
+        read.insert((1...Int64(ReadStories.limit)).map { .sample($0) })
+        let change = read.insert([.sample(3), .sample(9001), .sample(9002)])
+        #expect(!read.contains(.sample(1)))
+        #expect(!read.contains(.sample(2)))
+        #expect(read.contains(.sample(3)))
+        read.undo(change)
+        let relaunched = ReadStories(defaults: defaults)
+        #expect(relaunched.contains(.sample(1)))
+        #expect(relaunched.contains(.sample(2)))
+        #expect(relaunched.contains(.sample(3))) // was read before
+        #expect(!relaunched.contains(.sample(9001)))
+    }
+
+    @Test func undoKeepsWhatWasReadSince() {
+        let read = ReadStories(defaults: defaults)
+        let change = read.insert([.sample(1)])
+        read.insert(.sample(2))
+        read.undo(change)
+        #expect(!read.contains(.sample(1)))
+        #expect(read.contains(.sample(2)))
+    }
+
+    @Test func hidingReadStoriesIsOffAtFirstAndRemembered() {
+        let settings = ReadingSettings(defaults: defaults)
+        #expect(!settings.hidesRead)
+        settings.hidesRead = true
+        #expect(ReadingSettings(defaults: defaults).hidesRead)
+    }
+
     @Test func cacheReturnsOnlyTheSameList() async throws {
         let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -76,5 +119,15 @@ import Testing
         #expect(await cache.stories(for: .hot, FeedRequest(window: .week))?.savedAt == nil)
         #expect(await cache.stories(for: .hot, FeedRequest(window: .day, hidden: ["hn"]))?.savedAt == nil)
         #expect(await cache.stories(for: .top, request)?.savedAt == nil)
+    }
+}
+
+/// Counts the writes.
+private final class CountingDefaults: UserDefaults, @unchecked Sendable { // used from one test only
+    private(set) var writes = 0
+
+    override func set(_ value: Any?, forKey defaultName: String) {
+        writes += 1
+        super.set(value, forKey: defaultName)
     }
 }

@@ -44,12 +44,17 @@ struct StoryRow: View {
                     Button("Discussion on \(sources.label(sighting.source))", systemImage: "bubble.left") { actions.open(story, link) }
                 }
             }
-            if isRead {
-                Button("Mark as unread", systemImage: "circle") { read.remove(story) }
-            } else {
-                Button("Mark as read", systemImage: "checkmark.circle") { read.insert(story) }
-            }
+            readButton(isRead)
             if let link = story.link { ShareLink(item: link) }
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) { // VoiceOver lists it as an action
+            readButton(isRead).tint(.accentColor)
+        }
+    }
+
+    private func readButton(_ isRead: Bool) -> some View {
+        Button(isRead ? "Mark as unread" : "Mark as read", systemImage: isRead ? "circle" : "checkmark.circle") {
+            actions.toggleRead(story)
         }
     }
 }

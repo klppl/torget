@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// The stories you have opened, remembered between launches.
+/// The stories you have opened or marked as read, remembered between launches.
 @MainActor @Observable
 final class ReadStories {
     /// More than the server keeps of what one person reads; the oldest go first.
@@ -21,18 +21,45 @@ final class ReadStories {
 
     func contains(_ story: Story) -> Bool { ids.contains(story.id) }
 
-    func insert(_ story: Story) {
-        guard ids.insert(story.id).inserted else { return }
-        ordered.append(story.id)
-        if ordered.count > Self.limit {
-            ids.remove(ordered.removeFirst())
-        }
-        defaults.set(ordered, forKey: Self.key)
+    /// What marking stories as read changed, so it can be undone.
+    struct Change {
+        fileprivate let added: [Int64]
+        /// The oldest ones, pushed out by the limit.
+        fileprivate let dropped: [Int64]
+    }
+
+    func insert(_ story: Story) { insert([story]) }
+
+    /// Marks them all, saving once.
+    @discardableResult
+    func insert(_ stories: [Story]) -> Change {
+        let added = stories.map(\.id).filter { ids.insert($0).inserted }
+        let all = ordered + added
+        let dropped = Array(all.prefix(max(0, all.count - Self.limit)))
+        if !added.isEmpty { replace(with: Array(all.dropFirst(dropped.count))) }
+        return Change(added: added, dropped: dropped)
     }
 
     func remove(_ story: Story) {
-        guard ids.remove(story.id) != nil else { return }
-        ordered.removeAll { $0 == story.id }
-        defaults.set(ordered, forKey: Self.key)
+        guard ids.contains(story.id) else { return }
+        replace(with: ordered.filter { $0 != story.id })
+    }
+
+    func toggle(_ story: Story) {
+        if contains(story) { remove(story) } else { insert(story) }
+    }
+
+    /// Takes back one change; stories read since then stay read.
+    func undo(_ change: Change) {
+        let added = Set(change.added)
+        let kept = ordered.filter { !added.contains($0) }
+        let dropped = change.dropped.filter { !added.contains($0) && !ids.contains($0) }
+        replace(with: Array((dropped + kept).suffix(Self.limit)))
+    }
+
+    private func replace(with new: [Int64]) {
+        ordered = new
+        ids = Set(new)
+        defaults.set(new, forKey: Self.key)
     }
 }
