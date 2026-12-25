@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Background: dark warm stone -->
+  <rect width="1024" height="1024" fill="#1C1917"/>
+
+  <!-- Center house (lighter burnt-orange tone, subtle eave overhang) -->
+  <path d="M368 284 L512 144 L656 284 L644 284 L644 448 L380 448 L380 284 Z" fill="#FED7AA"/>
+
+  <!-- Left & Right burnt-orange houses + courtyard framing the open square -->
+  <path d="
+    M104 312 L232 196 L360 312 L348 312 L348 448
+    L224 448 Q204 448 204 468
+    L204 696 Q204 728 236 728
+    L300 728 L236 838 Q232 846 240 842 L456 728
+    L788 728 Q820 728 820 696
+    L820 468 Q820 448 800 448
+    L676 448 L676 326 L664 326 L792 216 L920 326 L908 326
+    L908 808 Q908 872 844 872
+    L180 872 Q116 872 116 808 L116 312 Z
+  " fill="#FB923C"/>
+</svg>
