@@ -45,6 +45,27 @@ xcodebuild -project Torget.xcodeproj -scheme Torget \
   -destination 'platform=iOS Simulator,name=iPhone 17' test
 ```
 
+## TestFlight
+
+Raise `CURRENT_PROJECT_VERSION` in `project.yml` for every upload after the
+first. `MARKETING_VERSION` stays at 0.x until an App Store release. Then:
+
+```sh
+cd ios && xcodegen generate
+xcodebuild -project Torget.xcodeproj -scheme Torget -configuration Release \
+  -destination 'generic/platform=iOS' -archivePath /tmp/Torget.xcarchive \
+  -allowProvisioningUpdates archive
+xcodebuild -exportArchive -archivePath /tmp/Torget.xcarchive \
+  -exportOptionsPlist ExportOptions.plist -exportPath /tmp/Torget-export \
+  -allowProvisioningUpdates     # uploads to App Store Connect
+```
+
+This uses the account signed in to Xcode. The app record for
+`se.klippel.torget` must exist in App Store Connect first. TestFlight builds
+expire after 90 days.
+
+## Adding a site
+
 A new site shows up without an app update, with a grey badge. To give it its
 colour, add `src-<name>` to the asset catalog and to `knownSources` in
 `App/Shared/SourceBadge.swift`.
