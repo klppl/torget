@@ -1,15 +1,17 @@
 import Foundation
 import Observation
 
-/// The stories you have opened or marked as read, remembered between launches.
+/// The stories you have opened, scrolled past or marked as read, remembered between launches.
 @MainActor @Observable
 final class ReadStories {
     /// More than the server keeps of what one person reads; the oldest go first.
-    static let limit = 2000
+    static let limit = 5000
     private static let key = "readStories"
 
     private var ids: Set<Int64>
     @ObservationIgnored private var ordered: [Int64]
+    /// Marked as unread by hand, until the app is restarted.
+    @ObservationIgnored private var keptUnread: Set<Int64> = []
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -20,6 +22,9 @@ final class ReadStories {
     }
 
     func contains(_ story: Story) -> Bool { ids.contains(story.id) }
+
+    /// Marked as unread by hand, so scrolling past it should not undo that.
+    func isKeptUnread(_ story: Story) -> Bool { keptUnread.contains(story.id) }
 
     /// What marking stories as read changed, so it can be undone.
     struct Change {
@@ -34,6 +39,7 @@ final class ReadStories {
     @discardableResult
     func insert(_ stories: [Story]) -> Change {
         let added = stories.map(\.id).filter { ids.insert($0).inserted }
+        keptUnread.subtract(added)
         let all = ordered + added
         let dropped = Array(all.prefix(max(0, all.count - Self.limit)))
         if !added.isEmpty { replace(with: Array(all.dropFirst(dropped.count))) }
@@ -42,6 +48,7 @@ final class ReadStories {
 
     func remove(_ story: Story) {
         guard ids.contains(story.id) else { return }
+        keptUnread.insert(story.id)
         replace(with: ordered.filter { $0 != story.id })
     }
 

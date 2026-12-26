@@ -33,18 +33,6 @@ final class Visit {
         save()
     }
 
-    func markAllRead(now: Date = .now) {
-        mark = now
-        last = now
-        save()
-    }
-
-    /// Brings back the New labels that `markAllRead` cleared.
-    func undoMarkAllRead(to previous: Date) {
-        mark = previous
-        save()
-    }
-
     func isNew(_ story: Story) -> Bool {
         guard let mark, let firstSeen = story.firstSeen else { return false }
         return firstSeen > mark

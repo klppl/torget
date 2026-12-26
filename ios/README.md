@@ -22,18 +22,21 @@ set `TORGET_API_URL` in the scheme's environment. Release builds read
 Opening an article marks its story as read. So does swiping a row to the right,
 or its long-press menu; both also mark it as unread.
 
+Scrolling a story off the top of Hot, Rising, New or Top marks it as read too.
+"Mark as read on scroll" in Settings turns that off. The last stories in a list
+never leave the top, so they stay unread. A story you marked as unread by hand
+is left alone until the app restarts.
+
 "Hide read stories" in Settings (off at first) leaves read stories out of Hot,
 Rising, New and Top. Search always shows them. The app does the filtering, in
 `App/State/ReadFilter.swift`:
 
 - A story you mark as read leaves the list at once, with a few seconds to undo.
-- A story you open stays, dimmed, until the list next refreshes: when you pull
+- A story you open or scroll past stays, dimmed, until the list next refreshes: when you pull
   down, change the period or sites, or come back to a list older than five
   minutes. If it is still open then, it stays until the refresh after that.
-- "Show" brings the hidden ones back until the same refresh.
-
-"Mark all read" marks every story in that list as read and clears the New
-labels in all lists. Undo restores both.
+- When everything in a list is read, "Show read stories" brings them back until
+  the same refresh.
 
 ## Tests
 

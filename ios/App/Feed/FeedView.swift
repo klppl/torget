@@ -14,7 +14,6 @@ struct FeedView: View {
     @Environment(ReadStories.self) private var read
     @Environment(ReadingSettings.self) private var settings
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(feed: Feed, api: APIClient, filter: ReadFilter) {
         self.feed = feed
@@ -31,26 +30,36 @@ struct FeedView: View {
         })
     }
 
+    private static let newRow = "new"
+
     private var request: FeedRequest { FeedRequest(window: window, hidden: hidden.names) }
 
     var body: some View {
         StoryStack(api: api, filter: filter) { actions in
-            List {
-                if let stories = loader.stories {
-                    if let message = loader.errorMessage {
-                        LoadProblemRow(message: message, loadedAt: loader.loadedAt)
+            ScrollViewReader { scroller in
+                List {
+                    if let stories = loader.stories {
+                        if let message = loader.errorMessage {
+                            LoadProblemRow(message: message, loadedAt: loader.loadedAt)
+                        }
+                        let visible = filter.visible(stories)
+                        // Read ones count too: were the row to go away while you scroll, the list would jump.
+                        NewStoriesRow(count: visible.count(where: visit.isNew)).id(Self.newRow)
+                        ForEach(visible) { story in
+                            StoryRow(story: story, actions: actions)
+                                .onAppear { filter.appeared(story) }
+                                .onGeometryChange(for: Bool.self) { $0.isAboveScrollView } action: { isAbove in
+                                    if isAbove { filter.scrolledPast(story, in: stories) }
+                                }
+                        }
                     }
-                    NewStoriesRow(count: stories.count { visit.isNew($0) && !read.contains($0) }) {
-                        withAnimation(reduceMotion ? nil : .default) { filter.markAllRead(stories) }
-                    }
-                    let visible = filter.visible(stories)
-                    if !visible.isEmpty {
-                        HiddenStoriesRow(hidden: stories.count - visible.count, read: stories.count(where: read.contains), filter: filter)
-                    }
-                    ForEach(visible) { StoryRow(story: $0, actions: actions) }
+                }
+                .onChange(of: loader.loadedAt) {
+                    if filter.refreshed() { scrollToTop(scroller) }
                 }
             }
             .listStyle(.plain)
+            .onScrollPhaseChange { _, phase in filter.isScrolling = phase.isByHand }
             .overlay { placeholder }
             .safeAreaInset(edge: .bottom) { UndoBar(filter: filter) }
             .onDisappear { filter.dismissOffer() }
@@ -70,12 +79,23 @@ struct FeedView: View {
             }
         }
         .sheet(isPresented: $showsSettings) { SettingsView() }
-        .onChange(of: loader.loadedAt) { filter.refreshed() }
         .onChange(of: settings.hidesRead) { filter.hideRead() }
         .task { await sources.loadIfNeeded(from: api) }
         .task(id: request) { await loader.loadIfNeeded(request) }
         .onChange(of: scenePhase) {
             if scenePhase == .active { Task { await loader.loadIfNeeded(request) } }
+        }
+    }
+
+    /// The stories above were scrolled past and are gone now, so this is where
+    /// you were. Left alone, the list would skip as many unread ones.
+    private func scrollToTop(_ scroller: ScrollViewProxy) {
+        let visible = filter.visible(loader.stories ?? [])
+        guard let first = visible.first else { return }
+        if visit.mark != nil, visible.contains(where: visit.isNew) {
+            scroller.scrollTo(Self.newRow, anchor: .top)
+        } else {
+            scroller.scrollTo(first.id, anchor: .top)
         }
     }
 
@@ -112,4 +132,14 @@ struct FeedView: View {
         .accessibilityLabel("Time period")
         .accessibilityValue(window.title)
     }
+}
+
+private extension GeometryProxy {
+    /// Off the top of the list, behind the navigation bar.
+    var isAboveScrollView: Bool { frame(in: .scrollView).maxY < 0 }
+}
+
+private extension ScrollPhase {
+    /// Moved by a finger, or still rolling from one; not by the app.
+    var isByHand: Bool { self == .tracking || self == .interacting || self == .decelerating }
 }

@@ -33,15 +33,6 @@ import Testing
         #expect(!relaunched.isNew(.sample(3)))
     }
 
-    @Test func markAllReadClearsNew() {
-        let visit = Visit(defaults: defaults)
-        visit.resume(now: start)
-        visit.resume(now: start + 9000)
-        visit.markAllRead(now: start + 9100)
-        #expect(!visit.isNew(.sample(1, firstSeen: start + 9050)))
-        #expect(Visit(defaults: defaults).mark == start + 9100)
-    }
-
     @Test func hiddenSitesAreRemembered() {
         let hidden = HiddenSources(defaults: defaults)
         #expect(hidden[shows: "hn"])
@@ -104,6 +95,13 @@ import Testing
         #expect(!settings.hidesRead)
         settings.hidesRead = true
         #expect(ReadingSettings(defaults: defaults).hidesRead)
+    }
+
+    @Test func markingOnScrollIsOnAtFirstAndRemembered() {
+        let settings = ReadingSettings(defaults: defaults)
+        #expect(settings.marksReadOnScroll)
+        settings.marksReadOnScroll = false
+        #expect(!ReadingSettings(defaults: defaults).marksReadOnScroll)
     }
 
     @Test func cacheReturnsOnlyTheSameList() async throws {

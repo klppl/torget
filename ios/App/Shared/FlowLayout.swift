@@ -20,7 +20,8 @@ struct FlowLayout: Layout {
         var x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0, widest: CGFloat = 0
         for subview in subviews {
             let size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
-            if x > 0, x + size.width > width {
+            // Bounds are rounded to whole pixels, so they can be a little narrower than what was measured.
+            if x > 0, x + size.width > width + 0.5 {
                 x = 0
                 y += lineHeight + spacing
                 lineHeight = 0

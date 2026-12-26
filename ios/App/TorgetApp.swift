@@ -15,7 +15,7 @@ struct TorgetApp: App {
             TabView {
                 ForEach(Feed.allCases) { feed in
                     Tab(feed.title, systemImage: feed.symbol) {
-                        FeedView(feed: feed, api: api, filter: ReadFilter(read: read, visit: visit, settings: settings))
+                        FeedView(feed: feed, api: api, filter: ReadFilter(read: read, settings: settings))
                     }
                 }
                 Tab(role: .search) {

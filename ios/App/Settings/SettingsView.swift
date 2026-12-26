@@ -9,9 +9,14 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
+                    Toggle("Mark as read on scroll", isOn: $settings.marksReadOnScroll)
+                } footer: {
+                    Text("Stories you scroll past in Hot, Rising, New and Top count as read.")
+                }
+                Section {
                     Toggle("Hide read stories", isOn: $settings.hidesRead)
                 } footer: {
-                    Text("Leaves them out of Hot, Rising, New and Top. A story you open stays until the list refreshes. Search always shows read stories.")
+                    Text("Leaves them out of Hot, Rising, New and Top. Stories you open or scroll past stay until the list refreshes. Search always shows read stories.")
                 }
             }
             .navigationTitle("Settings")
