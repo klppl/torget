@@ -15,7 +15,7 @@ open Torget.xcodeproj
 
 Debug builds read `http://localhost:8080`, so run `./torget` on the same Mac, or
 set `TORGET_API_URL` in the scheme's environment. Release builds read
-`https://torget.geek.nu`. Both are set in `project.yml`.
+`https://torget.nder.se`. Both are set in `project.yml`.
 
 ## Read stories
 

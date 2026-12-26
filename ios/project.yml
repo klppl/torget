@@ -11,7 +11,7 @@ settings:
     SWIFT_VERSION: "6.0"
     DEVELOPMENT_TEAM: PGX5N2V7WQ
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 
 targets:
@@ -28,7 +28,7 @@ targets:
       configs:
         # Debug talks to a server on this Mac (`./torget`, port 8080).
         Debug: { TORGET_API_URL: "http://localhost:8080" }
-        Release: { TORGET_API_URL: "https://torget.geek.nu" }
+        Release: { TORGET_API_URL: "https://torget.nder.se" }
     info:
       path: App/Info.plist
       properties:
